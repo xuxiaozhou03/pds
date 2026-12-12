@@ -74,6 +74,28 @@ async function readContextFile(relativePath: string, limit = 12000): Promise<str
   } catch { return null; }
 }
 
+async function collectProjectFiles(projectPath: string): Promise<string[]> {
+  const root = path.join(workspaceRoot, projectPath);
+  const result: string[] = [];
+  async function visit(directory: string, relative: string, depth: number): Promise<void> {
+    if (depth > 3 || result.length >= 6) return;
+    let entries;
+    try { entries = await fs.readdir(directory, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (result.length >= 6) break;
+      if (entry.name.startsWith(".") || entry.name === "node_modules" || entry.name === "requirements" || entry.isSymbolicLink()) continue;
+      const childRelative = path.posix.join(relative, entry.name);
+      const childAbsolute = path.join(directory, entry.name);
+      if (entry.isDirectory()) await visit(childAbsolute, childRelative, depth + 1);
+      else if (entry.isFile() && [".md", ".markdown", ".txt", ".json"].includes(path.extname(entry.name).toLowerCase()) && entry.name.toLowerCase() !== "project.md") {
+        const content = await readContextFile(childRelative, 8000);
+        if (content) result.push("### " + childRelative + "\n" + content);
+      }
+    }
+  }
+  await visit(root, projectPath, 0);
+  return result;
+}
 async function collectMdssFiles(): Promise<string[]> {
   const root = path.join(workspaceRoot, "design-systems", "mdss");
   const result: string[] = [];
@@ -103,6 +125,7 @@ async function buildAgentMessage(text: string, projectPath?: string, requirement
   if (validProject) {
     const content = await readContextFile(validProject + "/project.md");
     if (content) files.push("### " + validProject + "/project.md\n" + content);
+    files.push(...await collectProjectFiles(validProject));
   }
   if (validRequirement) {
     for (const name of ["requirement.md", "PRD.md", "prototype/index.html", "prototype/styles.css"]) {
