@@ -234,7 +234,7 @@ export default function App() {
       <header className="topbar">
         <div className="brand"><span className="brand-mark">P</span><span>PDS</span></div>
         <span className="top-divider" />
-        <div className="breadcrumb">Workspace {selectedProject && <>/ <strong>{selectedProject.split("/")[1]}</strong></>}</div>
+        <div className="breadcrumb">Workspace {selectedProject && <>/ <strong>{selectedProject.split("/")[1]}</strong></>} {requirementRoot && <>/ <span>{requirementRoot.split("/").pop()}</span></>}</div>
         <div className="top-spacer" />
         <div className={`service-status ${health}`}>
           <span className="status-dot" />
