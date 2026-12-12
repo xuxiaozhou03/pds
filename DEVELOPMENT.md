@@ -339,7 +339,7 @@ DEV-03 实施约定：
 
 任务顺序可根据仓库探索结果调整；若某任务依赖或上下文不完整，应先探索并记录结论，再进入实现。
 
-## DEV-05：工作台交互与需求澄清
+## 已完成前置工作：工作台交互与需求澄清
 
 需求：
 - 左侧提供手动新建 Project 入口。创建时填写项目名称和可选简介，由 Node 服务创建统一目录结构、project.md 与 requirements/。
@@ -362,7 +362,72 @@ DEV-03 实施约定：
 - 会话历史优先通过 Codex App Server `thread/list` 从本地 Codex 历史发现（限定 PDS 工作区 cwd，并包含 App Server / CLI / IDE 会话）；本地索引补充保存 Thread ID、显示名称、更新时间和 Project / Requirement 相对路径。聊天正文仍由 Codex App Server Thread 管理。
 - 旧版只保存最近 Thread ID 的状态文件继续兼容，首次读取时补入历史列表。
 - 历史会话切换时必须同时恢复其关联上下文；不能在当前 Project 上下文中直接打开其他项目的 Thread。
-- 新需求确认依赖 Agent 的对话流程指令，验收必须通过真实 Codex 对话验证，不能仅通过静态 Prompt 检查判断完成。
+- 新需求探索由 Agent 对话完成，但确认和写入权限由新的 DEV-05 工作流状态与 Codex turn-level sandbox 控制；Prompt 只负责引导对话，不作为安全门禁。
+
+## DEV-05：Requirement 工作流基础
+
+目标：将 Requirement 从“目录 + 对话上下文”升级为由 PDS 管理状态和关键决策的业务对象。普通讨论仍然是普通对话；只有形成需求概要后才进入确认节点。
+
+### 领域状态
+
+- 新需求草稿按 Codex Thread 关联，阶段为 `exploration` 或 `confirmation`。
+- 用户在 PDS 界面明确点击确认后，PDS 创建 Requirement 目录和 `requirement.md`，正式 Requirement 进入 `design`。
+- 已创建 Requirement 的阶段为 `design`、`review`、`completed`。
+- 允许的状态转换：`design → review`、`review → design`、`review → completed`、`completed → design`。
+- 需求概要只作为结构化元数据保存；`requirement.md` 仍是需求内容的本地文件真实数据源。工作流状态保存在 `PDS_DATA_DIR/requirement-workflows.json`，默认 `~/.pds/requirement-workflows.json`。
+
+### 执行与权限
+
+- 当前没有选中 Project 时，Agent 只能讨论并要求用户选择 Project。
+- 当前选中 Project、未选中 Requirement 时，PDS 为 Thread 建立需求探索草稿；Agent 通过 `pds-requirement-proposal` JSON 代码块提交结构化需求概要。
+- PDS 保存概要并展示确认卡片。用户点击「确认需求并创建」后，服务端才创建 `projects/<project-id>/requirements/<requirement-id>/requirement.md`，并把 Requirement 状态置为 `design`。
+- 需求探索和确认阶段的每个 `turn/start` 使用 Codex App Server 的 `sandboxPolicy.type = readOnly`，读取范围限制在 PDS 工作区；因此不能依赖 Prompt 阻止文件写入。
+- 选中已确认 Requirement 后，PDS 根据工作流状态设置 turn-level sandbox：`design` / `review` 仅允许写入当前 Requirement 目录；`completed` 只读，重新打开后恢复写入。
+- 历史 Requirement 若没有工作流元数据，首次读取时按兼容规则初始化为 `design`，避免破坏已有工作区。
+- 系统验收与产品验收分离：PDS 管理状态、路径和文件创建；用户负责确认需求与最终产品质量。
+
+### API
+
+- `POST /api/requirements/proposals`：保存当前 Thread 的结构化需求概要。
+- `GET /api/requirements/proposals/:threadId`：恢复未确认的需求概要。
+- `POST /api/requirements/confirm`：确认概要并创建 Requirement。
+- `GET /api/requirements/workflow?path=<requirement-path>`：读取 Requirement 工作流状态。
+- `POST /api/requirements/workflow/transition`：执行允许的状态转换。
+
+### 验收
+
+- 未选择 Project 时，Agent 不会创建需求提案或写入文件。
+- 选中 Project 后，探索对话不会创建或修改需求文件；Agent 形成概要后，PDS 展示结构化确认卡片。
+- 用户未点击确认前，服务端以 read-only sandbox 执行 Agent turn，不能写入工作区。
+- 用户确认后，PDS 创建唯一归属当前 Project 的 Requirement 目录和 `requirement.md`，并进入 `design`。
+- 切换到已确认 Requirement 后，Agent 只能写入当前 Requirement 目录；其他 Project、MDSS 和其他 Requirement 不在可写范围内。
+- 刷新或重启后，草稿、确认结果和 Requirement 阶段仍可恢复。
+- 旧 Requirement 首次读取时兼容初始化为 `design`，已有文件内容不变。
+- 用户可将 Requirement 提交评审、退回设计或标记完成；已完成需求需重新打开才能继续修改。
+- 使用真实 Codex App Server 验证 read-only / workspaceWrite 的 turn-level 沙箱行为；静态检查不能代替真实权限验证。
+
+### 当前边界
+
+- 需求概要通过 Agent 约定的结构化代码块回传；用户需要修改概要时继续在对话中提出修改，不提供独立表单编辑器。
+- 复杂需求变更影响分析、产物完整性校验和多任务调度不在 DEV-05 范围，分别由后续任务处理。
+- Codex 的沙箱写入范围是当前 Requirement 目录，不代表 PDS 已实现细粒度文件级审批。
+
+## DEV-06：领域任务执行（计划）
+
+- 定义稳定的领域任务 ID，例如 `requirement.explore`、`requirement.generate_prd`、`requirement.generate_prototype`、`requirement.modify_prd`、`requirement.modify_prototype`、`requirement.review`。
+- 每个任务声明允许的 Requirement 阶段、所需上下文、输入、输出和执行权限。
+- PDS 根据当前业务状态校验任务是否可执行，再组装 Prompt / Skill / 上下文并调用 Codex。
+- 任务状态与 Requirement 阶段分开管理，支持 pending、running、waiting_user、completed、failed、interrupted。
+- 普通讨论不强制创建 AgentTask；只有明确的领域操作才创建任务记录。
+- 不实现自建 Agent Runtime，不引入多 Agent 或复杂工作流引擎。
+
+## DEV-07：领域规则与 Agent 能力（计划）
+
+- 将不可违反的业务约束从 Prompt 中提取为 PDS Domain Rules，并在服务端执行关键校验。
+- 按领域任务组合 Prompt 模板、Project / Requirement / Design System 上下文和可复用 Skills。
+- 为 PRD、原型和设计体系引用建立基础产物校验器；区分机器可验证的结构规则与必须由用户判断的产品质量。
+- Agent Runtime 保持可替换；Codex App Server 是当前适配器，不成为 PDS 领域模型的一部分。
+- 第一阶段不开发 Skill 商店、Prompt 编辑器或通用规则编排器。
 
 ## 9. 测试要求
 
