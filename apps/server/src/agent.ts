@@ -53,7 +53,7 @@ let savedThreadName = "新对话";
 let runtimeInfo: RuntimeInfo | null = null;
 
 function isSafeContextPath(value: unknown, projectPath?: string): value is string {
-  if (typeof value !== "string" || value.startsWith("/") || value.includes("..") || value.includes("\\\\")) return false;
+  if (typeof value !== "string" || value.startsWith("/") || value.includes("..") || value.includes("\\")) return false;
   const parts = value.split("/");
   if (parts.some((part) => !part || part.startsWith("."))) return false;
   if (parts[0] !== "projects" || parts.length < 2) return false;
