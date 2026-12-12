@@ -413,14 +413,26 @@ DEV-03 实施约定：
 - 复杂需求变更影响分析、产物完整性校验和多任务调度不在 DEV-05 范围，分别由后续任务处理。
 - Codex 的沙箱写入范围是当前 Requirement 目录；读取权限仍遵循 Codex 默认只读策略，当前不限制在 PDS 工作区内。PDS 尚未实现细粒度文件级审批。
 
-## DEV-06：领域任务执行（计划）
+## DEV-06：领域任务执行
 
-- 定义稳定的领域任务 ID，例如 `requirement.explore`、`requirement.generate_prd`、`requirement.generate_prototype`、`requirement.modify_prd`、`requirement.modify_prototype`、`requirement.review`。
-- 每个任务声明允许的 Requirement 阶段、所需上下文、输入、输出和执行权限。
-- PDS 根据当前业务状态校验任务是否可执行，再组装 Prompt / Skill / 上下文并调用 Codex。
-- 任务状态与 Requirement 阶段分开管理，支持 pending、running、waiting_user、completed、failed、interrupted。
-- 普通讨论不强制创建 AgentTask；只有明确的领域操作才创建任务记录。
+### 目标与规则
+
+- 定义稳定的领域任务 ID：`requirement.generate_prd`、`requirement.generate_prototype`、`requirement.modify_prd`、`requirement.modify_prototype`、`requirement.review`。新需求探索继续复用 DEV-05，不重复创建另一套探索流程。
+- 每个任务声明允许的 Requirement 阶段、执行权限和专用指令；Project、Requirement、MDSS 上下文仍由 PDS 组装。
+- 用户明确提出领域操作后自动执行，不增加任务确认卡；只有目标、产物或影响范围不明确时才通过对话澄清。
+- 任务状态独立于 Requirement 阶段，支持 pending、running、waiting_user、completed、failed、interrupted。
+- 普通讨论不创建 AgentTask，且当前轮使用 read-only sandbox；只有通过 PDS 任务识别和状态校验的写任务，才允许使用当前 Requirement 的 workspaceWrite sandbox。
+- 评审任务只读；生成和修改任务只允许写当前 Requirement 目录；completed 阶段拒绝所有领域写任务。
+- 任务元数据保存在 `PDS_DATA_DIR/agent-tasks.json`，不复制需求文档正文；通过 `GET /api/agent/tasks?threadId=<thread-id>` 查询。
+- 任务状态通过 Agent SSE 的 `task/updated` 事件推送，工作台显示当前任务及状态。
 - 不实现自建 Agent Runtime，不引入多 Agent 或复杂工作流引擎。
+
+### 当前实现边界
+
+- 当前第一版使用保守的明确动作短语识别领域任务；问询、解释、普通讨论和无法唯一识别的组合请求不自动派发领域任务。
+- 当前识别规则覆盖生成/修改 PRD、生成/修改原型和评审当前需求。更自然的语义分类、复合任务拆分及识别置信度策略需要后续验证，不应把当前规则识别描述为通用 AI 意图分类器。
+- 未识别为领域任务的 Requirement 对话保持只读；用户需要明确指定生成或修改的产物后再执行。
+- 任务执行仍由现有 Codex App Server Thread/Turn 完成，PDS 负责任务记录、阶段校验、权限选择和上下文注入。
 
 ## DEV-07：领域规则与 Agent 能力（计划）
 
