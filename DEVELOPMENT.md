@@ -388,7 +388,8 @@ DEV-03 实施约定：
 
 ### API
 
-- `POST /api/requirements/exploration`：在 Agent 明确识别新需求意图后，开始或重新开始当前 Thread 的需求探索。\n- `POST /api/requirements/proposals`：保存当前 Thread 的结构化需求概要。
+- `POST /api/requirements/exploration`：在 Agent 明确识别新需求意图后，开始或重新开始当前 Thread 的需求探索。
+- `POST /api/requirements/proposals`：保存当前 Thread 的结构化需求概要。
 - `GET /api/requirements/proposals/:threadId`：恢复未确认的需求概要。
 - `POST /api/requirements/confirm`：确认概要并创建 Requirement。
 - `GET /api/requirements/workflow?path=<requirement-path>`：读取 Requirement 工作流状态。
