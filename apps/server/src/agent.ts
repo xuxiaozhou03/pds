@@ -200,7 +200,8 @@ async function refreshRuntimeInfo(): Promise<RuntimeInfo> {
   const providerConfig = providerId ? record(providerConfigs[providerId]) : {};
   const configuredBaseUrl = typeof providerConfig.base_url === "string"
     ? providerConfig.base_url
-    : typeof config.openai_base_url === "string" ? config.openai_base_url : null;
+    : (!providerId || providerId === "openai") && typeof config.openai_base_url === "string"
+      ? config.openai_base_url : null;
   const host = safeHost(configuredBaseUrl);
   const requiresOpenaiAuth = typeof accountResponse.requiresOpenaiAuth === "boolean"
     ? accountResponse.requiresOpenaiAuth
@@ -231,7 +232,7 @@ async function refreshRuntimeInfo(): Promise<RuntimeInfo> {
     const isOpenAiHost = host === "api.openai.com" || host.endsWith(".openai.com");
     providerKind = isOpenAiHost ? "official" : "gateway";
     providerName = providerNameFromConfig ?? (isOpenAiHost ? "OpenAI 官方服务" : "自定义模型网关");
-  } else if (requiresOpenaiAuth === true || accountType === "chatgpt" || accountType === "apiKey") {
+  } else if (requiresOpenaiAuth === true || (requiresOpenaiAuth !== false && (accountType === "chatgpt" || accountType === "apiKey"))) {
     providerKind = "official";
     providerName = "OpenAI 官方服务";
   } else if (accountType === "amazonBedrock") {
