@@ -192,8 +192,8 @@ export async function getRequirementSandbox(requirementPath: string | undefined,
   if (!requirementPath) return { type: "readOnly", access: readOnlyAccess };
   try {
     const workflow = await getRequirementWorkflow(requirementPath, workspaceRoot);
-    if (workflow.phase === "design" || workflow.phase === "review" || workflow.phase === "completed") {
-      return { type: "workspaceWrite", writableRoots: [workspaceRoot], readOnlyAccess };
+    if (workflow.phase === "design" || workflow.phase === "review") {
+      return { type: "workspaceWrite", writableRoots: [path.resolve(workspaceRoot, requirementPath)], readOnlyAccess };
     }
   } catch { /* invalid or missing requirement stays read-only */ }
   return { type: "readOnly", access: readOnlyAccess };
