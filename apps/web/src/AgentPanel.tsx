@@ -356,6 +356,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
       if (!response.ok) throw new Error(result.error || "连接 Codex 失败");
       setConnected(true); setThreadId(result.threadId || null); setThreadName(result.threadName || "新对话");
       setRuntimeInfo(result.runtimeInfo || null);
+      if (result.threadId) await loadTasks(result.threadId);
       try { await loadSessions(); } catch { /* history list can be retried */ }
       if (projectPath || requirementPath) await newThread();
       else { try { await loadHistory(); } catch (historyError) { setError(historyError instanceof Error ? historyError.message : "读取会话历史失败"); } }
