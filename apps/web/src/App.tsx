@@ -149,6 +149,7 @@ export default function App() {
     }
     let active = true;
     setLoadingFile(true);
+    setFile(null);
     setFileError("");
     requestJson<WorkspaceFile>(`/api/workspace/file?${new URLSearchParams({ path: selectedPath })}`)
       .then((result) => active && setFile(result))
