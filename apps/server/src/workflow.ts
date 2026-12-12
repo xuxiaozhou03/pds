@@ -17,10 +17,9 @@ export type RequirementSummary = {
 type Draft = { threadId: string; projectPath: string; phase: "exploration" | "confirmation"; summary?: RequirementSummary; updatedAt: string };
 type Workflow = { requirementPath: string; projectPath: string; phase: "design" | "review" | "completed"; createdAt: string; confirmedAt: string; updatedAt: string };
 type Store = { drafts: Record<string, Draft>; requirements: Record<string, Workflow> };
-type ReadOnlyAccess = { type: "restricted"; includePlatformDefaults: true; readableRoots: string[] };
 type SandboxPolicy =
-  | { type: "readOnly"; access: ReadOnlyAccess }
-  | { type: "workspaceWrite"; writableRoots: string[]; readOnlyAccess: ReadOnlyAccess };
+  | { type: "readOnly"; networkAccess: false }
+  | { type: "workspaceWrite"; writableRoots: string[]; networkAccess: false };
 
 const dataDir = path.resolve(process.env.PDS_DATA_DIR ?? path.join(os.homedir(), ".pds"));
 const storeFile = path.join(dataDir, "requirement-workflows.json");
@@ -207,13 +206,12 @@ export async function transitionRequirement(requirementPath: string, phase: unkn
   return workflow;
 }
 export async function getRequirementSandbox(requirementPath: string | undefined, workspaceRoot: string): Promise<SandboxPolicy> {
-  const readOnlyAccess: ReadOnlyAccess = { type: "restricted", includePlatformDefaults: true, readableRoots: [workspaceRoot] };
-  if (!requirementPath) return { type: "readOnly", access: readOnlyAccess };
+  if (!requirementPath) return { type: "readOnly", networkAccess: false };
   try {
     const workflow = await getRequirementWorkflow(requirementPath, workspaceRoot);
     if (workflow.phase === "design" || workflow.phase === "review") {
-      return { type: "workspaceWrite", writableRoots: [path.resolve(workspaceRoot, requirementPath)], readOnlyAccess };
+      return { type: "workspaceWrite", writableRoots: [path.resolve(workspaceRoot, requirementPath)], networkAccess: false };
     }
   } catch { /* invalid or missing requirement stays read-only */ }
-  return { type: "readOnly", access: readOnlyAccess };
+  return { type: "readOnly", networkAccess: false };
 }
