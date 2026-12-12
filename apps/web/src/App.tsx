@@ -198,6 +198,7 @@ export default function App() {
       setSelectedPath(null);
       setSelectedContextPath(result.projectPath);
       await loadTree(false);
+      setSelectedPath(null);
     } catch (error) {
       setProjectCreateError(error instanceof Error ? error.message : "创建项目失败");
     } finally {
@@ -352,7 +353,7 @@ export default function App() {
           </div>
         </section>
 
-        <AgentPanel projectPath={selectedProject} requirementPath={requirementRoot} onFilesChanged={refreshWorkspace} />
+        <AgentPanel projectPath={selectedProject} requirementPath={requirementRoot} onFilesChanged={refreshWorkspace} onContextChange={(projectPath, requirementPath) => setSelectedContextPath(requirementPath ?? projectPath)} />
       </main>
     </div>
   );
