@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+
+const root = await mkdtemp(path.join(os.tmpdir(), "pds-workflow-test-"));
+const workspaceRoot = path.join(root, "workspace");
+process.env.PDS_DATA_DIR = path.join(root, "data");
+await mkdir(path.join(workspaceRoot, "projects", "demo", "requirements"), { recursive: true });
+const workflow = await import("./workflow");
+
+test("requirement exploration requires explicit confirmation before creation", async () => {
+  const threadId = "thread-test-1";
+  await workflow.ensureRequirementDraft(threadId, "projects/demo");
+  assert.equal((await workflow.getRequirementDraft(threadId))?.phase, "exploration");
+  await assert.rejects(() => workflow.confirmRequirementDraft(threadId, workspaceRoot));
+
+  const summary = {
+    title: "用户管理",
+    goal: "管理后台用户",
+    targetUsers: ["系统管理员"],
+    problem: "缺少统一的用户管理入口",
+    scenarios: ["查询用户"],
+    features: ["创建用户", "禁用用户"],
+    rules: ["禁用用户不能登录"],
+    exclusions: [],
+    openQuestions: [],
+  };
+  await workflow.saveRequirementProposal(threadId, "projects/demo", summary);
+  assert.equal((await workflow.getRequirementDraft(threadId))?.phase, "confirmation");
+
+  const result = await workflow.confirmRequirementDraft(threadId, workspaceRoot);
+  assert.equal(result.phase, "design");
+  assert.equal(result.requirementPath, "projects/demo/requirements/yong-hu-guan-li");
+  const requirementText = await readFile(path.join(workspaceRoot, result.requirementPath, "requirement.md"), "utf8");
+  assert.match(requirementText, /# 用户管理/);
+  assert.equal(await workflow.getRequirementDraft(threadId), null);
+});
+
+test("workflow transitions control the active Requirement write scope", async () => {
+  const requirementPath = "projects/demo/requirements/yong-hu-guan-li";
+  const initial = await workflow.getRequirementWorkflow(requirementPath, workspaceRoot);
+  assert.equal(initial.phase, "design");
+
+  const readOnly = await workflow.getRequirementSandbox(undefined, workspaceRoot);
+  assert.equal(readOnly.type, "readOnly");
+  const writable = await workflow.getRequirementSandbox(requirementPath, workspaceRoot);
+  assert.equal(writable.type, "workspaceWrite");
+  assert.deepEqual(writable.writableRoots, [path.join(workspaceRoot, requirementPath)]);
+
+  assert.equal((await workflow.transitionRequirement(requirementPath, "review", workspaceRoot)).phase, "review");
+  assert.equal((await workflow.transitionRequirement(requirementPath, "completed", workspaceRoot)).phase, "completed");
+  assert.equal((await workflow.getRequirementSandbox(requirementPath, workspaceRoot)).type, "readOnly");
+  await assert.rejects(() => workflow.transitionRequirement(requirementPath, "completed", workspaceRoot));
+  assert.equal((await workflow.transitionRequirement(requirementPath, "design", workspaceRoot)).phase, "design");
+  assert.equal((await workflow.getRequirementSandbox(requirementPath, workspaceRoot)).type, "workspaceWrite");
+});
+
+test("legacy Requirement directories are initialized in design phase", async () => {
+  const legacyPath = "projects/demo/requirements/legacy";
+  await mkdir(path.join(workspaceRoot, legacyPath), { recursive: true });
+  const state = await workflow.getRequirementWorkflow(legacyPath, workspaceRoot);
+  assert.equal(state.phase, "design");
+});
+
+test.after(async () => {
+  await rm(root, { recursive: true, force: true });
+});
