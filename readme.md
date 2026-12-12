@@ -25,18 +25,26 @@ npm run dev
 ```text
 .pds-workspace/
 ├── projects/
+│   └── <project-id>/
+│       ├── project.md
+│       └── requirements/
+│           └── <requirement-id>/
+│               ├── requirement.md
+│               ├── PRD.md
+│               └── prototype/
+│                   └── index.html
 └── design-systems/
     └── mdss/
 ```
 
-也可以通过环境变量 `PDS_WORKSPACE` 指定其他绝对或相对路径。项目按目录组织，需求放在项目的 `requirements/<requirement-id>/` 下；需求文档和原型由工作区中的 Markdown、HTML 文件提供。
+也可以通过环境变量 `PDS_WORKSPACE` 指定其他绝对或相对路径。Project 与 Requirement 使用唯一目录规则：需求只能放在所属项目的 `projects/<project-id>/requirements/<requirement-id>/` 下，不允许在工作区根目录创建独立 `requirements/`。每个 Project 包含 `project.md` 和 `requirements/`；每个 Requirement 至少包含 `requirement.md`，并可包含 `PRD.md` 与 `prototype/index.html`。
 
 工作台左侧文件树读取磁盘实际目录。选择 Markdown 文件会安全渲染文档，选择 HTML 文件会在不授予 `allow-same-origin` 权限的 sandbox iframe 中预览。外部修改文件后，使用文件树刷新或内容刷新按钮重新读取。
 
 Node 服务提供的工作区接口：
 
 - `GET /api/workspace`：初始化并返回工作区路径。
-- `GET /api/workspace/tree`：读取 Project 文件树和独立的 MDSS 目录。
+- `GET /api/workspace/tree`：读取 Project（含其 Requirement）文件树、MDSS 目录；无法安全判断归属的旧版根目录需求会作为未归属需求返回。
 - `GET /api/workspace/file?path=<relative-path>`：读取文本文件。
 - `GET /api/workspace/preview/<relative-path>`：为隔离的 HTML 预览提供页面和相对资源。
 
@@ -92,5 +100,5 @@ Agent API：
 - `POST /api/agent/approvals/:requestId`：响应当前已支持的审批请求。
 - `GET /api/agent/events`：SSE 事件流。
 
-当前 DEV-03 不注入 Project、Requirement 或 MDSS 上下文，也不负责产物生成；这部分由 DEV-04 实现。
+DEV-04 中 Agent 每轮接收当前 Project、Requirement 与 MDSS 上下文，并严格按上述目录规则创建或修改文件。PDS 原生渲染 Markdown 与隔离预览 HTML；Agent 不启动预览服务或运行项目命令。
 
