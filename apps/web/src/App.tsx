@@ -59,23 +59,28 @@ function TreeNode({
   node,
   depth,
   selectedPath,
+  selectedContextPath,
   onSelect,
 }: {
   node: FileNode;
   depth: number;
   selectedPath: string | null;
+  selectedContextPath: string | null;
   onSelect: (node: FileNode) => void;
 }) {
   const [expanded, setExpanded] = useState(true);
   const isDirectory = node.kind === "directory";
-  const selected = selectedPath === node.path;
+  const selected = selectedPath === node.path || selectedContextPath === node.path;
   const extension = node.name.split(".").pop()?.toUpperCase();
   return (
     <>
       <button
         className={`tree-row ${isDirectory ? "tree-folder" : "tree-file"} ${selected ? "selected" : ""}`}
         style={{ paddingLeft: 9 + depth * 16 }}
-        onClick={() => isDirectory ? setExpanded((value) => !value) : onSelect(node)}
+        onClick={() => {
+          onSelect(node);
+          if (isDirectory) setExpanded((value) => !value);
+        }}
         title={node.path}
       >
         <span className="tree-chevron">{isDirectory ? (expanded ? "▾" : "▸") : ""}</span>
@@ -84,7 +89,7 @@ function TreeNode({
         {!isDirectory && extension && <small>{extension}</small>}
       </button>
       {isDirectory && expanded && node.children?.map((child) => (
-        <TreeNode key={child.path} node={child} depth={depth + 1} selectedPath={selectedPath} onSelect={onSelect} />
+        <TreeNode key={child.path} node={child} depth={depth + 1} selectedPath={selectedPath} selectedContextPath={selectedContextPath} onSelect={onSelect} />
       ))}
     </>
   );
@@ -104,6 +109,7 @@ export default function App() {
   const [tree, setTree] = useState<WorkspaceTree | null>(null);
   const [workspaceError, setWorkspaceError] = useState("");
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const [selectedContextPath, setSelectedContextPath] = useState<string | null>(null);
   const [file, setFile] = useState<WorkspaceFile | null>(null);
   const [fileError, setFileError] = useState("");
   const [loadingFile, setLoadingFile] = useState(false);
@@ -163,7 +169,8 @@ export default function App() {
     : "document";
 
   function selectFile(node: FileNode) {
-    setSelectedPath(node.path);
+    setSelectedContextPath(node.path);
+    if (node.kind === "file") setSelectedPath(node.path);
   }
 
   function refreshWorkspace() {
@@ -172,10 +179,11 @@ export default function App() {
   }
 
 
-  const selectedProject = selectedPath?.startsWith("projects/")
-    ? selectedPath.split("/").slice(0, 2).join("/")
+  const contextPath = selectedContextPath ?? selectedPath;
+  const selectedProject = contextPath?.startsWith("projects/")
+    ? contextPath.split("/").slice(0, 2).join("/")
     : null;
-  const selectedSegments = selectedPath?.split("/") ?? [];
+  const selectedSegments = contextPath?.split("/") ?? [];
   const requirementIndex = selectedSegments.indexOf("requirements");
   const requirementRoot = requirementIndex >= 0 && selectedSegments[requirementIndex + 1]
     ? selectedSegments.slice(0, requirementIndex + 2).join("/")
@@ -220,14 +228,14 @@ export default function App() {
               <div className="tree-message error">{workspaceError}</div>
             ) : tree?.projects.length ? (
               tree.projects.map((project) => (
-                <TreeNode key={project.path} node={project} depth={0} selectedPath={selectedPath} onSelect={selectFile} />
+                <TreeNode key={project.path} node={project} depth={0} selectedPath={selectedPath} selectedContextPath={selectedContextPath} onSelect={selectFile} />
               ))
             ) : (
               <div className="tree-message">还没有 Project。<br />在工作区的 projects/ 下创建项目目录后，点击刷新。</div>
             )}
             <div className="tree-section design-section">DESIGN SYSTEM</div>
             {tree?.mdss ? (
-              <TreeNode node={tree.mdss} depth={0} selectedPath={selectedPath} onSelect={selectFile} />
+              <TreeNode node={tree.mdss} depth={0} selectedPath={selectedPath} selectedContextPath={selectedContextPath} onSelect={selectFile} />
             ) : (
               <div className="tree-message">MDSS 目录尚未初始化。</div>
             )}
