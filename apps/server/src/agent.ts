@@ -544,7 +544,7 @@ router.post("/messages", async (c) => {
     const thread = await ensureThread();
     if (savedThreadName === "新对话") savedThreadName = text.replace(/\\s+/g, " ").slice(0, 32) || "新对话";
     const knownThread = savedThreads.find((item) => item.threadId === thread.threadId);
-    if (knownThread) { knownThread.name = savedThreadName; knownThread.updatedAt = new Date().toISOString(); }
+    if (knownThread) { knownThread.name = savedThreadName; knownThread.updatedAt = new Date().toISOString(); savedThreads = [knownThread, ...savedThreads.filter((item) => item.threadId !== knownThread.threadId)]; }
     await saveState();
     const agentMessage = await buildAgentMessage(text, body.projectPath, body.requirementPath);
     const result = await rpc("turn/start", {
