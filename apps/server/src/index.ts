@@ -157,6 +157,7 @@ app.get("/api/workspace/tree", async (c) => {
       readTree(projectsRoot, "projects"),
       optionalTree(mdssRoot, "design-systems/mdss"),
     ]);
+    c.header("Cache-Control", "no-store");
     return c.json({ rootPath: workspaceRoot, projects: projects.children ?? [], mdss });
   } catch (error) {
     return errorResponse(c, error);
@@ -175,6 +176,7 @@ app.get("/api/workspace/file", async (c) => {
     const extension = path.extname(absolutePath).toLowerCase();
     if (!textExtensions.has(extension)) return c.json({ error: "This file type cannot be previewed" }, 415);
     const content = await fs.readFile(absolutePath, "utf8");
+    c.header("Cache-Control", "no-store");
     return c.json({
       path: relativePath,
       content,
