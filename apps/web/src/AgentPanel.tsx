@@ -412,7 +412,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
       )}
 
       <div className="agent-thread-name">{threadName}{threadId && <span title={threadId}>{threadId.slice(0, 12)}</span>}</div>
-      {workflow && <div className="agent-workflow-strip"><span>需求阶段：{workflow.phase === "design" ? "设计中" : workflow.phase === "review" ? "评审中" : "已完成"}</span>{workflow.phase === "design" && <button onClick={() => void transitionWorkflow("review")} disabled={workflowBusy}>提交评审</button>}{workflow.phase === "review" && <button onClick={() => void transitionWorkflow("completed")} disabled={workflowBusy}>完成需求</button>}{workflow.phase === "completed" && <button onClick={() => void transitionWorkflow("design")} disabled={workflowBusy}>重新打开</button>}</div>}
+      {workflow && <div className="agent-workflow-strip"><span>需求阶段：{workflow.phase === "design" ? "设计中" : workflow.phase === "review" ? "评审中" : "已完成"}</span>{workflow.phase === "design" && <button onClick={() => void transitionWorkflow("review")} disabled={workflowBusy}>提交评审</button>}{workflow.phase === "review" && <><button onClick={() => void transitionWorkflow("design")} disabled={workflowBusy}>退回设计</button><button onClick={() => void transitionWorkflow("completed")} disabled={workflowBusy}>完成需求</button></>}{workflow.phase === "completed" && <button onClick={() => void transitionWorkflow("design")} disabled={workflowBusy}>重新打开</button>}</div>}
       {error && <div className="agent-error">{error}</div>}
       <div className="agent-messages" ref={scrollRef}>
         {messages.length === 0 ? (
