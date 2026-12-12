@@ -135,15 +135,15 @@ async function connect() {
   if (connecting) return connecting;
   connecting = (async () => {
     await loadState();
-    const process = spawn(process.env.CODEX_BIN ?? "codex", ["app-server", "--listen", "stdio://"], {
+    const childProcess = spawn(childProcess.env.CODEX_BIN ?? "codex", ["app-server", "--listen", "stdio://"], {
       cwd: workspaceRoot,
       stdio: ["pipe", "pipe", "pipe"],
-      env: process.env,
+      env: childProcess.env,
     });
     child = process;
     lastError = null;
     outputBuffer = "";
-    const lines = createInterface({ input: process.stdout });
+    const lines = createInterface({ input: childProcess.stdout });
     lines.on("line", (line) => {
       try {
         handleMessage(JSON.parse(line) as RpcMessage);
@@ -151,13 +151,13 @@ async function connect() {
         emit("agent/log", { level: "warn", message: "Received an invalid App Server message" });
       }
     });
-    process.stderr.on("data", (chunk: Buffer) => {
+    childProcess.stderr.on("data", (chunk: Buffer) => {
       const text = chunk.toString();
       outputBuffer = (outputBuffer + text).slice(-4000);
       emit("agent/log", { level: "info", message: text.trim() });
     });
-    process.on("error", (error) => stopProcess(error.message));
-    process.on("exit", (code, signal) => {
+    childProcess.on("error", (error) => stopProcess(error.message));
+    childProcess.on("exit", (code, signal) => {
       lines.close();
       stopProcess(`Codex App Server exited (code=${code ?? "null"}, signal=${signal ?? "none"})${outputBuffer ? `: ${outputBuffer.trim().slice(-1000)}` : ""}`);
     });
@@ -179,7 +179,7 @@ async function connect() {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       lastError = message;
-      process.kill();
+      childProcess.kill();
       throw new Error(message.includes("ENOENT") ? "找不到 codex 命令。请先安装 Codex CLI 并完成官方登录。" : message);
     }
   })().finally(() => { connecting = null; });
