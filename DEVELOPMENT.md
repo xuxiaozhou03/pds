@@ -332,6 +332,7 @@ DEV-03 实施约定：
 - Markdown 渲染与 HTML 预览隔离。
 - Codex 子进程启动失败、断开和重启。
 - Thread 创建、连续 Turn、事件转发和恢复。
+- Codex 认证账户、模型 Provider 和默认模型信息读取；服务信息不包含 API Key、Token 或配置文件原文。
 - Agent 文件修改后预览更新。
 - 未授权的文件或命令操作不会被静默放行。
 
