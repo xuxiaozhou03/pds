@@ -161,3 +161,32 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .agent-runtime-warning { color: #a36b2d; }
 
 .agent-context-strip{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:10px 14px;border-bottom:1px solid #eceef2;background:#fbfbfe}.agent-context-strip>div{min-width:0;display:flex;flex-direction:column;gap:3px}.agent-context-strip>div:last-child{grid-column:1/-1}.agent-context-strip span{font-size:9px;color:#969baa}.agent-context-strip strong{font-size:10px;color:#555d70;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+
+/* Project creation and bounded conversation layout */
+.panel-heading-actions { display: flex; align-items: center; gap: 5px; }
+.new-project-button { border: 1px solid #e2e1f5; border-radius: 6px; padding: 6px 8px; background: #f7f6ff; color: #5d53c9; font-size: 10px; cursor: pointer; white-space: nowrap; }
+.project-modal-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px; background: #20243166; }
+.project-modal { width: min(420px, 100%); padding: 20px; border: 1px solid #e8eaf0; border-radius: 12px; background: #fff; box-shadow: 0 18px 60px #171b2d30; display: flex; flex-direction: column; gap: 14px; }
+.project-modal-heading { display: flex; align-items: center; justify-content: space-between; font-size: 14px; }
+.modal-close { border: 0; background: transparent; color: #9298a5; font-size: 20px; cursor: pointer; }
+.project-modal label { display: flex; flex-direction: column; gap: 7px; color: #626979; font-size: 11px; }
+.project-modal input, .project-modal textarea { width: 100%; border: 1px solid #e2e4eb; border-radius: 7px; padding: 9px 10px; color: #343947; outline: 0; resize: vertical; }
+.project-modal input:focus, .project-modal textarea:focus { border-color: #aaa4f2; box-shadow: 0 0 0 3px #655be410; }
+.project-create-error { margin: 0; color: #b64d45; font-size: 10px; }
+.project-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.project-modal-actions button { border: 1px solid #e2e4eb; border-radius: 6px; padding: 8px 12px; background: #fff; color: #626979; cursor: pointer; }
+.project-modal-actions button[type="submit"] { border-color: #675ce9; background: #675ce9; color: #fff; }
+.project-modal-actions button:disabled { opacity: .5; cursor: not-allowed; }
+.assistant-panel { position: relative; overflow: hidden; }
+.agent-composer-wrap { flex-shrink: 0; }
+.agent-composer textarea { min-height: 52px; max-height: 112px; resize: none; overflow-y: auto; }
+.agent-history { position: absolute; z-index: 10; top: 56px; right: 8px; left: 8px; max-height: min(55%, 420px); overflow-y: auto; padding: 8px; border: 1px solid #e4e5ed; border-radius: 9px; background: #fff; box-shadow: 0 8px 30px #171b2d1a; }
+.agent-history-heading { display: flex; justify-content: space-between; align-items: center; padding: 5px 6px 9px; color: #414756; font-size: 11px; }
+.agent-history-heading button { border: 0; background: transparent; color: #9298a5; font-size: 10px; cursor: pointer; }
+.agent-history-item { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 9px; border: 0; border-radius: 6px; background: transparent; text-align: left; cursor: pointer; }
+.agent-history-item:hover, .agent-history-item.active { background: #f2f1ff; }
+.agent-history-item strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #4b5260; font-size: 10px; font-weight: 600; }
+.agent-history-item span, .agent-history-empty { color: #9a9fac; font-size: 9px; }
+.agent-history-empty { padding: 8px; }
+@media (max-height: 700px) { .app-shell { min-height: 0; } .agent-composer-wrap { padding-top: 6px; } .assistant-footnote { padding: 6px; } }
