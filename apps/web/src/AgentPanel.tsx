@@ -145,7 +145,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
   }, [messages, sending, threadId, projectPath, requirementPath]);
 
   async function confirmProposal() {
-    if (!threadId || !projectPath || !proposal || proposalBusy || sending) return;
+    if (!threadId || !projectPath || !proposal || proposalBusy || proposalSaving || sending) return;
     setProposalBusy(true);
     setError("");
     try {
@@ -381,7 +381,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
 
   async function sendMessage() {
     const text = input.trim();
-    if (!text || sending || !connected) return;
+    if (!text || sending || !connected || proposalSaving) return;
     setInput(""); setSending(true); setProposal(null); proposalKeyRef.current = ""; setStatus("运行中"); setError("");
     if (threadName === "新对话") setThreadName(text.replace(/\s+/g, " ").slice(0, 32));
     setMessages((items) => [...items, { id: "user-" + Date.now(), role: "user", text }]);
@@ -501,10 +501,10 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
       </div>
       <div className="agent-composer-wrap">
         <div className="agent-composer">
-          <textarea value={input} onChange={(event) => setInput(event.target.value)} placeholder={connected ? "输入消息，与 Codex 开始对话…" : "请先连接 Codex App Server"} rows={2} maxLength={20000} disabled={!connected || sending} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} />
+          <textarea value={input} onChange={(event) => setInput(event.target.value)} placeholder={connected ? "输入消息，与 Codex 开始对话…" : "请先连接 Codex App Server"} rows={2} maxLength={20000} disabled={!connected || sending || proposalSaving} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} />
           <div className="agent-composer-footer">
             <span>Enter 发送 · Shift + Enter 换行</span>
-            {sending ? <button className="agent-stop" onClick={interrupt} title="中断当前任务">■</button> : <button onClick={sendMessage} disabled={!connected || !input.trim()} aria-label="发送">↑</button>}
+            {sending ? <button className="agent-stop" onClick={interrupt} title="中断当前任务">■</button> : <button onClick={sendMessage} disabled={!connected || !input.trim() || proposalSaving} aria-label="发送">↑</button>}
           </div>
         </div>
         <div className="assistant-footnote">Codex 的文件与命令操作遵循官方审批设置</div>
