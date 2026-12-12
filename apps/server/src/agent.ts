@@ -588,10 +588,10 @@ router.post("/messages", async (c) => {
     const text = body.text?.trim();
     if (!text) return c.json({ error: "消息不能为空" }, 400);
     if (text.length > 20_000) return c.json({ error: "消息不能超过 20000 个字符" }, 400);
-    const thread = await ensureThread();
     const validProject = typeof body.projectPath === "string" && isSafeContextPath(body.projectPath) && body.projectPath.split("/").length === 2;
     const validRequirement = typeof body.requirementPath === "string" && validProject && isSafeContextPath(body.requirementPath, body.projectPath) && body.requirementPath.split("/").length === 4;
     if (body.requirementPath && !validRequirement) return c.json({ error: "Requirement 必须属于当前 Project" }, 400);
+    const thread = await ensureThread();
     if (savedThreadName === "新对话") savedThreadName = text.replace(/\s+/g, " ").slice(0, 32) || "新对话";
     const knownThread = savedThreads.find((item) => item.threadId === thread.threadId);
     if (knownThread) { knownThread.name = savedThreadName; knownThread.updatedAt = new Date().toISOString(); savedThreads = [knownThread, ...savedThreads.filter((item) => item.threadId !== knownThread.threadId)]; }
