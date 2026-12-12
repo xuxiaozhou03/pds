@@ -48,10 +48,10 @@ PDS 通过本机 **Codex App Server** 使用 Codex Agent。PDS 不自行实现 A
 
 先安装 Codex CLI：
 
-\`\`\`bash
+```bash
 npm install -g @openai/codex
 codex --version
-\`\`\`
+```
 
 然后按自己的使用方式配置 Codex：
 
@@ -63,28 +63,28 @@ codex --version
 
 完成 Codex 自身配置后，启动 PDS：
 
-\`\`\`bash
+```bash
 npm run dev
-\`\`\`
+```
 
-打开工作台右侧 AI 助手，点击“连接 Codex”即可开始对话。PDS 会通过 stdio JSONL 管理 \`codex app-server\` 子进程，并通过 SSE 将 Agent 事件推送到浏览器。PDS 默认使用 Codex 当前配置的模型，不要求用户在 PDS 中再次填写 Provider 或 API Key。
+打开工作台右侧 AI 助手，点击“连接 Codex”即可开始对话。PDS 会通过 stdio JSONL 管理 `codex app-server` 子进程，并通过 SSE 将 Agent 事件推送到浏览器。PDS 默认使用 Codex 当前配置的模型，不要求用户在 PDS 中再次填写 Provider 或 API Key。
 
 可选环境变量：
 
-- \`CODEX_BIN\`：Codex CLI 可执行文件路径，默认 \`codex\`。
-- \`PDS_DATA_DIR\`：PDS 本地会话元数据目录，默认用户主目录下的 \`.pds/\`。
-- \`PDS_WORKSPACE\`：工作区根目录；Codex 会以此目录作为当前工作目录，并使用 workspace-write 沙箱。
+- `CODEX_BIN`：Codex CLI 可执行文件路径，默认 `codex`。
+- `PDS_DATA_DIR`：PDS 本地会话元数据目录，默认用户主目录下的 `.pds/`。
+- `PDS_WORKSPACE`：工作区根目录；Codex 会以此目录作为当前工作目录，并使用 workspace-write 沙箱。
 
 Agent API：
 
-- \`GET /api/agent/status\`：连接与当前会话状态。
-- \`POST /api/agent/connect\`：启动/连接 Codex App Server，并尝试恢复最近会话。
-- \`POST /api/agent/threads\`：新建对话。
-- \`GET /api/agent/history\`：读取当前会话最近 30 轮历史。
-- \`POST /api/agent/messages\`：发送一条消息。
-- \`POST /api/agent/interrupt\`：中断当前执行轮次。
-- \`POST /api/agent/approvals/:requestId\`：响应当前已支持的审批请求。
-- \`GET /api/agent/events\`：SSE 事件流。
+- `GET /api/agent/status`：连接与当前会话状态。
+- `POST /api/agent/connect`：启动/连接 Codex App Server，并尝试恢复最近会话。
+- `POST /api/agent/threads`：新建对话。
+- `GET /api/agent/history`：读取当前会话最近 30 轮历史。
+- `POST /api/agent/messages`：发送一条消息。
+- `POST /api/agent/interrupt`：中断当前执行轮次。
+- `POST /api/agent/approvals/:requestId`：响应当前已支持的审批请求。
+- `GET /api/agent/events`：SSE 事件流。
 
 当前 DEV-03 不注入 Project、Requirement 或 MDSS 上下文，也不负责产物生成；这部分由 DEV-04 实现。
 
