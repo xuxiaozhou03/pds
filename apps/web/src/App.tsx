@@ -117,6 +117,11 @@ export default function App() {
   const [refreshing, setRefreshing] = useState(false);
   const [health, setHealth] = useState<"checking" | "connected" | "offline">("checking");
   const [refreshKey, setRefreshKey] = useState(0);
+  const [newProjectOpen, setNewProjectOpen] = useState(false);
+  const [projectName, setProjectName] = useState("");
+  const [projectDescription, setProjectDescription] = useState("");
+  const [creatingProject, setCreatingProject] = useState(false);
+  const [projectCreateError, setProjectCreateError] = useState("");
 
   const loadTree = useCallback(async (keepSelection = true) => {
     setRefreshing(true);
@@ -174,6 +179,32 @@ export default function App() {
     if (node.kind === "file") setSelectedPath(node.path);
   }
 
+  async function createProject(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!projectName.trim() || creatingProject) return;
+    setCreatingProject(true);
+    setProjectCreateError("");
+    try {
+      const response = await fetch("/api/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: projectName.trim(), description: projectDescription.trim() }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "创建项目失败");
+      setNewProjectOpen(false);
+      setProjectName("");
+      setProjectDescription("");
+      setSelectedPath(null);
+      setSelectedContextPath(result.projectPath);
+      await loadTree(false);
+    } catch (error) {
+      setProjectCreateError(error instanceof Error ? error.message : "创建项目失败");
+    } finally {
+      setCreatingProject(false);
+    }
+  }
+
   function refreshWorkspace() {
     void loadTree(true);
     if (selectedPath) setRefreshKey((value) => value + 1);
@@ -216,8 +247,20 @@ export default function App() {
         <aside className="file-panel">
           <div className="panel-heading">
             <strong>工作区文件</strong>
-            <button className="icon-button refresh-button" onClick={refreshWorkspace} disabled={refreshing} title="刷新文件树和当前文件">↻</button>
+            <div className="panel-heading-actions"><button className="new-project-button" onClick={() => { setProjectCreateError(""); setNewProjectOpen(true); }}>＋ 新建项目</button><button className="icon-button refresh-button" onClick={refreshWorkspace} disabled={refreshing} title="刷新文件树和当前文件">↻</button></div>
+            </div>
           </div>
+          {newProjectOpen && (
+            <div className="project-modal-backdrop" role="presentation">
+              <form className="project-modal" onSubmit={createProject}>
+                <div className="project-modal-heading"><strong>新建 Project</strong><button type="button" className="modal-close" onClick={() => setNewProjectOpen(false)}>×</button></div>
+                <label>项目名称<input autoFocus value={projectName} onChange={(event) => setProjectName(event.target.value)} maxLength={80} placeholder="例如：商家订单管理系统" required /></label>
+                <label>项目简介<textarea value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} maxLength={2000} rows={4} placeholder="简单描述项目背景和目标，可稍后补充。" /></label>
+                {projectCreateError && <p className="project-create-error">{projectCreateError}</p>}
+                <div className="project-modal-actions"><button type="button" onClick={() => setNewProjectOpen(false)}>取消</button><button type="submit" disabled={!projectName.trim() || creatingProject}>{creatingProject ? "创建中…" : "创建项目"}</button></div>
+              </form>
+            </div>
+          )}
           <div className="project-card">
             <div className="eyebrow">LOCAL WORKSPACE</div>
             <strong>本地项目空间</strong>
