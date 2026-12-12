@@ -114,10 +114,12 @@ export async function confirmRequirementDraft(threadId: string, workspaceRoot: s
   const draft = store.drafts[threadId];
   if (!draft || draft.phase !== "confirmation" || !draft.summary) throw new Error("当前没有等待确认的需求概要");
   validateProjectPath(draft.projectPath);
-  const projectRoot = path.resolve(workspaceRoot, draft.projectPath);
   const projectsRoot = path.resolve(workspaceRoot, "projects");
+  const projectRoot = path.resolve(workspaceRoot, draft.projectPath);
   const relativeProject = path.relative(projectsRoot, projectRoot);
   if (!relativeProject || relativeProject.startsWith("..") || path.isAbsolute(relativeProject)) throw new Error("Project 路径越界");
+  const projectsStat = await fs.lstat(projectsRoot);
+  if (!projectsStat.isDirectory() || projectsStat.isSymbolicLink()) throw new Error("Projects 目录不安全");
   const projectStat = await fs.lstat(projectRoot);
   if (!projectStat.isDirectory() || projectStat.isSymbolicLink()) throw new Error("Project 目录不存在或不安全");
   const requirementsRoot = path.join(projectRoot, "requirements");
@@ -149,9 +151,18 @@ export async function confirmRequirementDraft(threadId: string, workspaceRoot: s
 }
 export async function getRequirementWorkflow(requirementPath: string, workspaceRoot: string) {
   validateRequirementPath(requirementPath);
+  const segments = requirementPath.split("/");
+  const projectsRoot = path.resolve(workspaceRoot, "projects");
+  const projectRoot = path.resolve(workspaceRoot, segments.slice(0, 2).join("/"));
+  const requirementsRoot = path.join(projectRoot, "requirements");
   const absolute = path.resolve(workspaceRoot, requirementPath);
+  const projectsStat = await fs.lstat(projectsRoot);
+  const projectStat = await fs.lstat(projectRoot);
+  const requirementsStat = await fs.lstat(requirementsRoot);
   const stat = await fs.lstat(absolute);
-  if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error("Requirement 目录不存在或不安全");
+  if ([projectsStat, projectStat, requirementsStat, stat].some((item) => !item.isDirectory() || item.isSymbolicLink())) {
+    throw new Error("Requirement 路径不存在或不安全");
+  }
   const store = await readStore();
   let workflow = store.requirements[requirementPath];
   if (!workflow) {
