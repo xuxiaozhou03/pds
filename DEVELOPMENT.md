@@ -124,7 +124,7 @@ pds-workspace/
 
 **PDS 统一通过本机 Codex App Server 使用 Codex Agent，不自行实现 Agent Runtime，也不直接调用模型 API。**
 
-\`\`\`text
+```text
 PDS React UI
     |
     | HTTP API + SSE
@@ -138,7 +138,7 @@ Codex App Server
     | Codex 自己管理模型请求、工具循环和执行
     v
 用户在 Codex 中配置的模型服务
-\`\`\`
+```
 
 职责边界：
 
@@ -153,7 +153,7 @@ PDS 不区分用户最终使用官方模型还是第三方模型。只要用户�
 
 模型供应商配置归 **Codex** 管理，不属于 PDS 的业务配置。
 
-- Codex CLI、Codex IDE 与 App Server 使用 Codex 自身的配置体系；通常用户级配置位于 \`~/.codex/config.toml\`。
+- Codex CLI、Codex IDE 与 App Server 使用 Codex 自身的配置体系；通常用户级配置位于 `~/.codex/config.toml`。
 - Codex 支持默认模型和自定义 Provider 配置。第三方 Provider 是否可用，取决于 Codex 当前版本支持的协议、认证方式以及服务端兼容程度。
 - PDS 启动 App Server 时默认沿用当前用户的 Codex 配置和认证环境，不复制、解析或接管 Codex 凭据。
 - 用户如果已经在 **Codex** 中配置了第三方 Provider，PDS 不需要再次配置模型地址或 API Key。
@@ -185,7 +185,7 @@ Codex SDK 适合更直接的脚本化或自动化任务封装；它不是要求 
 
 Node 服务负责：
 
-1. 启动并监控 \`codex app-server --listen stdio://\` 子进程。
+1. 启动并监控 `codex app-server --listen stdio://` 子进程。
 2. 按官方协议完成初始化。
 3. 创建、恢复和管理 Thread。
 4. 发起 Turn，接收并转发流式事件。
