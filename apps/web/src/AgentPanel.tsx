@@ -374,7 +374,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "创建会话失败");
       setThreadId(result.threadId); setThreadName(result.name || "新对话");
-      setMessages([]); setApproval(null); setActiveTurnId(null); setProposal(null); proposalKeyRef.current = ""; setStatus("就绪"); setError("");
+      setMessages([]); setApproval(null); setActiveTurnId(null); setProposal(null); setDraftPhase(null); proposalKeyRef.current = ""; setStatus("就绪"); setError("");
       void loadSessions();
     } catch (reason) { setError(reason instanceof Error ? reason.message : "创建会话失败"); }
   }
@@ -454,7 +454,8 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
         </div>
       )}
 
-      <div className="agent-thread-name">{threadName}{threadId && <span title={threadId}>{threadId.slice(0, 12)}</span>}</div>\n      {draftPhase === "exploration" && !requirementPath && <div className="agent-workflow-strip"><span>需求阶段：探索中</span></div>}
+      <div className="agent-thread-name">{threadName}{threadId && <span title={threadId}>{threadId.slice(0, 12)}</span>}</div>
+      {draftPhase === "exploration" && !requirementPath && <div className="agent-workflow-strip"><span>需求阶段：探索中</span></div>}
       {workflow && <div className="agent-workflow-strip"><span>需求阶段：{workflow.phase === "design" ? "设计中" : workflow.phase === "review" ? "评审中" : "已完成"}</span>{workflow.phase === "design" && <button onClick={() => void transitionWorkflow("review")} disabled={workflowBusy}>提交评审</button>}{workflow.phase === "review" && <><button onClick={() => void transitionWorkflow("design")} disabled={workflowBusy}>退回设计</button><button onClick={() => void transitionWorkflow("completed")} disabled={workflowBusy}>完成需求</button></>}{workflow.phase === "completed" && <button onClick={() => void transitionWorkflow("design")} disabled={workflowBusy}>重新打开</button>}</div>}
       {error && <div className="agent-error">{error}</div>}
       <div className="agent-messages" ref={scrollRef}>
