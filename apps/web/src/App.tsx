@@ -178,7 +178,11 @@ export default function App() {
   const selectedProject = selectedPath?.startsWith("projects/")
     ? selectedPath.split("/").slice(0, 2).join("/")
     : null;
-  const requirementRoot = selectedPath?.match(/^(projects\\/[^/]+\\/requirements\\/[^/]+)/)?.[1] ?? null;
+  const selectedSegments = selectedPath?.split("/") ?? [];
+  const requirementIndex = selectedSegments.indexOf("requirements");
+  const requirementRoot = requirementIndex >= 0 && selectedSegments[requirementIndex + 1]
+    ? selectedSegments.slice(0, requirementIndex + 2).join("/")
+    : null;
   const requirementFiles = requirementRoot && tree
     ? {
         prototype: findNode(tree.projects, `${requirementRoot}/prototype/index.html`),
