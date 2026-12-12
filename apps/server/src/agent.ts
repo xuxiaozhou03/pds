@@ -121,7 +121,8 @@ async function buildAgentMessage(text: string, projectPath?: string, requirement
     "只遵循本轮实际提供的 MDSS 规则；如果没有提供 MDSS 内容，不要虚构设计令牌或组件。",
     "完成后列出实际写入的工作区相对路径和变更摘要。"
   ].join("\n");
-  return instructions + (files.length ? "\n\n## 当前项目与 MDSS 文件内容\n" + files.join("\n\n") : "\n\n当前没有可读取的项目或 MDSS 文件内容。") + "\n\n## 用户本轮消息\n" + text;
+  const contextText = files.join("\n\n").slice(0, 48_000);
+  return instructions + (contextText ? "\n\n## 当前项目与 MDSS 文件内容\n" + contextText : "\n\n当前没有可读取的项目或 MDSS 文件内容。") + "\n\n## 用户本轮消息\n" + text;
 }
 
 function emit(type: string, data: unknown) {
