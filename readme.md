@@ -84,6 +84,7 @@ Agent API：
 
 - `GET /api/agent/status`：连接与当前会话状态。
 - `POST /api/agent/connect`：启动/连接 Codex App Server，并尝试恢复最近会话。
+- `GET /api/agent/info`：刷新并读取 Codex 当前认证、模型 Provider 和默认模型信息。
 - `POST /api/agent/threads`：新建对话。
 - `GET /api/agent/history`：读取当前会话最近 30 轮历史。
 - `POST /api/agent/messages`：发送一条消息。
