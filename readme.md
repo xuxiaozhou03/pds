@@ -40,6 +40,37 @@ Node 服务提供的工作区接口：
 - `GET /api/workspace/file?path=<relative-path>`：读取文本文件。
 - `GET /api/workspace/preview/<relative-path>`：为隔离的 HTML 预览提供页面和相对资源。
 
-文件访问限制在工作区根目录内，拒绝路径穿越和符号链接；Markdown 原始 HTML 不会被执行。DEV-03 再接入 Codex App Server 对话。
+文件访问限制在工作区根目录内，拒绝路径穿越和符号链接；Markdown 原始 HTML 不会被执行。
+
+## Codex Agent
+
+DEV-03 接入本机 Codex App Server。请先安装 Codex CLI，并在终端运行官方登录流程完成认证；PDS 不读取或复制 Codex 凭据。
+
+```bash
+codex --version
+codex login
+npm run dev
+```
+
+打开工作台右侧 AI 助手，点击“连接 Codex”即可开始对话。PDS 会通过 stdio JSONL 管理 `codex app-server` 子进程，并通过 SSE 将 Agent 事件推送到浏览器。
+
+可选环境变量：
+
+- `CODEX_BIN`：Codex CLI 可执行文件路径，默认 `codex`。
+- `PDS_DATA_DIR`：PDS 本地会话元数据目录，默认用户主目录下的 `.pds/`。
+- `PDS_WORKSPACE`：工作区根目录；Codex 会以此目录作为当前工作目录，并使用 workspace-write 沙箱。
+
+Agent API：
+
+- `GET /api/agent/status`：连接与当前会话状态。
+- `POST /api/agent/connect`：启动/连接 Codex App Server，并尝试恢复最近会话。
+- `POST /api/agent/threads`：新建对话。
+- `GET /api/agent/history`：读取当前会话最近 30 轮历史。
+- `POST /api/agent/messages`：发送一条消息。
+- `POST /api/agent/interrupt`：中断当前执行轮次。
+- `POST /api/agent/approvals/:requestId`：响应命令或文件修改审批。
+- `GET /api/agent/events`：SSE 事件流。
+
+当前 DEV-03 不注入 Project、Requirement 或 MDSS 上下文，也不负责产物生成；这部分由 DEV-04 实现。
 
 产品定义和实施约定见 [PRODUCT.md](./PRODUCT.md) 与 [DEVELOPMENT.md](./DEVELOPMENT.md)。
