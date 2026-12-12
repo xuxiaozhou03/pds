@@ -379,7 +379,7 @@ DEV-03 实施约定：
 ### 执行与权限
 
 - 当前没有选中 Project 时，Agent 只能讨论并要求用户选择 Project。
-- 当前选中 Project、未选中 Requirement 时，PDS 为 Thread 建立需求探索草稿；Agent 通过 `pds-requirement-proposal` JSON 代码块提交结构化需求概要。
+- 当前选中 Project、未选中 Requirement 时，Agent 先区分普通讨论与新需求意图；普通讨论不创建草稿。Agent 明确进入新需求探索后，通过 `pds-requirement-exploration` 标记让 PDS 按 Thread 建立探索草稿；形成概要后再通过 `pds-requirement-proposal` JSON 代码块提交结构化概要。
 - PDS 保存概要并展示确认卡片。用户点击「确认需求并创建」后，服务端才创建 `projects/<project-id>/requirements/<requirement-id>/requirement.md`，并把 Requirement 状态置为 `design`。
 - 需求探索和确认阶段的每个 `turn/start` 使用 Codex App Server 的 `sandboxPolicy.type = readOnly`，读取范围限制在 PDS 工作区；因此不能依赖 Prompt 阻止文件写入。
 - 选中已确认 Requirement 后，PDS 根据工作流状态设置 turn-level sandbox：`design` / `review` 仅允许写入当前 Requirement 目录；`completed` 只读，重新打开后恢复写入。
@@ -388,7 +388,7 @@ DEV-03 实施约定：
 
 ### API
 
-- `POST /api/requirements/proposals`：保存当前 Thread 的结构化需求概要。
+- `POST /api/requirements/exploration`：在 Agent 明确识别新需求意图后，开始或重新开始当前 Thread 的需求探索。\n- `POST /api/requirements/proposals`：保存当前 Thread 的结构化需求概要。
 - `GET /api/requirements/proposals/:threadId`：恢复未确认的需求概要。
 - `POST /api/requirements/confirm`：确认概要并创建 Requirement。
 - `GET /api/requirements/workflow?path=<requirement-path>`：读取 Requirement 工作流状态。
@@ -397,7 +397,7 @@ DEV-03 实施约定：
 ### 验收
 
 - 未选择 Project 时，Agent 不会创建需求提案或写入文件。
-- 选中 Project 后，探索对话不会创建或修改需求文件；Agent 形成概要后，PDS 展示结构化确认卡片。
+- 选中 Project 后，普通问题、解释和头脑风暴不会创建需求草稿；明确提出新需求后才进入探索。探索对话不会创建或修改需求文件；Agent 形成概要后，PDS 展示结构化确认卡片。
 - 用户未点击确认前，服务端以 read-only sandbox 执行 Agent turn，不能写入工作区。
 - 用户确认后，PDS 创建唯一归属当前 Project 的 Requirement 目录和 `requirement.md`，并进入 `design`。
 - 切换到已确认 Requirement 后，Agent 只能写入当前 Requirement 目录；其他 Project、MDSS 和其他 Requirement 不在可写范围内。
