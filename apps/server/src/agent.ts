@@ -303,10 +303,10 @@ router.get("/history", async (c) => {
     const result = await rpc("thread/turns/list", {
       threadId: savedThreadId,
       limit: 30,
-      sortDirection: "asc",
+      sortDirection: "desc",
       itemsView: "full",
     });
-    return c.json({ threadId: savedThreadId, turns: result.data ?? [] });
+    return c.json({ threadId: savedThreadId, turns: [...(result.data ?? [])].reverse() });
   } catch (error) {
     return c.json({ error: error instanceof Error ? error.message : String(error) }, 503);
   }
