@@ -30,6 +30,15 @@ async function requestJson<T>(url: string): Promise<T> {
   return result as T;
 }
 
+function findNode(nodes: FileNode[], targetPath: string): FileNode | null {
+  for (const node of nodes) {
+    if (node.path === targetPath) return node;
+    const nested = node.children ? findNode(node.children, targetPath) : null;
+    if (nested) return nested;
+  }
+  return null;
+}
+
 function findInitialFile(nodes: FileNode[]): FileNode | null {
   const files: FileNode[] = [];
   const visit = (node: FileNode) => {
@@ -169,6 +178,14 @@ export default function App() {
   const selectedProject = selectedPath?.startsWith("projects/")
     ? selectedPath.split("/").slice(0, 2).join("/")
     : null;
+  const requirementRoot = selectedPath?.match(/^(projects\\/[^/]+\\/requirements\\/[^/]+)/)?.[1] ?? null;
+  const requirementFiles = requirementRoot && tree
+    ? {
+        prototype: findNode(tree.projects, `${requirementRoot}/prototype/index.html`),
+        document: findNode(tree.projects, `${requirementRoot}/PRD.md`) ??
+          findNode(tree.projects, `${requirementRoot}/requirement.md`),
+      }
+    : { prototype: null, document: null };
 
   return (
     <div className="app-shell">
@@ -223,8 +240,16 @@ export default function App() {
         <section className="artifact-panel">
           <div className="tabs-bar">
             <div className="artifact-tabs">
-              <span className={view === "prototype" ? "tab active" : "tab"}>原型预览</span>
-              <span className={view === "document" ? "tab active" : "tab"}>需求文档</span>
+              <button
+                className={view === "prototype" ? "tab active" : "tab"}
+                disabled={!requirementFiles.prototype}
+                onClick={() => requirementFiles.prototype && setSelectedPath(requirementFiles.prototype.path)}
+              >原型预览</button>
+              <button
+                className={view === "document" ? "tab active" : "tab"}
+                disabled={!requirementFiles.document}
+                onClick={() => requirementFiles.document && setSelectedPath(requirementFiles.document.path)}
+              >需求文档</button>
             </div>
             <div className="toolbar">
               {file && <button className="refresh-content" onClick={() => setRefreshKey((value) => value + 1)} disabled={loadingFile}>↻ 刷新内容</button>}
