@@ -109,7 +109,6 @@ export default function App() {
   const [loadingFile, setLoadingFile] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [health, setHealth] = useState<"checking" | "connected" | "offline">("checking");
-  const [message, setMessage] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
 
   const loadTree = useCallback(async (keepSelection = true) => {
@@ -172,10 +171,6 @@ export default function App() {
     if (selectedPath) setRefreshKey((value) => value + 1);
   }
 
-  function submitMessage() {
-    if (!message.trim()) return;
-    setMessage("");
-  }
 
   const selectedProject = selectedPath?.startsWith("projects/")
     ? selectedPath.split("/").slice(0, 2).join("/")
