@@ -294,7 +294,7 @@ export default function App() {
           </div>
         </section>
 
-        <AgentPanel />
+        <AgentPanel projectPath={selectedProject} requirementPath={requirementRoot} onFilesChanged={refreshWorkspace} />
       </main>
     </div>
   );
