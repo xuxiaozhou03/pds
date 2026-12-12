@@ -325,8 +325,8 @@ DEV-03 实施约定：
 - 前端从当前选中文件路径推导 Project（`projects/<project-id>`）和 Requirement（`projects/<project-id>/requirements/<requirement-id>`），每轮发送给服务端。
 - 服务端只接受符合工作区目录约定的相对路径，Project 路径为 `projects/<project-id>`，Requirement 路径为 `projects/<project-id>/requirements/<requirement-id>`；拒绝工作区根目录 `requirements/`、隐藏路径、路径穿越和符号链接。读取 `project.md`、`requirement.md`、`PRD.md` 和当前原型文件。
 - MDSS 从 `design-systems/mdss` 中挑选有限数量的 Markdown 规则文件注入上下文，并限制单文件大小与数量；目录为空时明确告知 Agent 不要臆造设计规范。
-- 没有选中 Project 时，Agent 先要求用户选择或手动创建 Project；选中 Project 但未选中 Requirement 时，Agent 只进行需求探索，由 PDS 确认接口创建 Requirement；选中已有 Requirement 时，按工作流权限在当前目录内修改。
-- Codex 的工作目录与沙箱仍限制在 PDS 工作区，所有文件操作继续遵循 Codex 审批策略。
+- 没有选中 Project 时，Agent 先要求用户选择或手动创建 Project；选中 Project 但未选中 Requirement 时，Agent 区分普通讨论与新需求意图，只有明确提出新需求时才进入探索；选中已有 Requirement 时，按工作流权限在当前目录内修改。
+- Codex 的工作目录限制在 PDS 工作区；DEV-05 在每轮 turn/start 根据 Requirement 状态进一步设置只读或当前 Requirement 目录写入沙箱，所有文件操作继续遵循 Codex 审批策略。
 
 验收：
 - 用户通过工作台手动创建 Project；选中 Project 后，Agent 探索新需求，用户确认后由 PDS 创建符合目录约定的 Requirement 和真实文件。
@@ -345,7 +345,7 @@ DEV-03 实施约定：
 - 左侧提供手动新建 Project 入口。创建时填写项目名称和可选简介，由 Node 服务创建统一目录结构、project.md 与 requirements/。
 - Project / Requirement 上下文变化时使用独立 Codex Thread，避免不同工作上下文沿用同一段对话历史。
 - 每条会话记录关联创建时的 Project / Requirement 路径；历史列表可查看、恢复会话，并恢复对应工作上下文。
-- Agent 对新产品想法和新 Requirement 采用“探索提问 → 需求概要 → 用户明确确认 → 写入产物”的流程。确认前不得创建或修改需求文件。
+- Agent 对明确的新产品想法和新 Requirement 采用“探索提问 → 需求概要 → PDS 界面确认 → 写入产物”的流程。普通讨论不创建需求草稿；确认前不得创建或修改需求文件。
 - 已有 Requirement 的明确局部修改可直接执行；涉及目标、范围、核心流程或业务规则变化时先确认。
 - 对话区只保留连接状态、会话、消息、审批和输入等核心内容。模型服务详情和重复的上下文信息不占据聊天区域。
 - 工作台使用视口高度布局；消息列表独立滚动，输入区固定，输入框限制最大高度且不可拖拽撑开页面。
