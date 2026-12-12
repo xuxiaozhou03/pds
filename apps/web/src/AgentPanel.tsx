@@ -8,6 +8,7 @@ type Approval = { requestId: string | number; method: string; command?: string; 
 type RequirementSummary = { title: string; goal: string; targetUsers: string[]; problem: string; scenarios: string[]; features: string[]; rules: string[]; exclusions: string[]; openQuestions: string[] };
 type RequirementWorkflow = { phase: "design" | "review" | "completed"; requirementPath: string };
 type RequirementDraftPhase = "exploration" | "confirmation";
+type AgentTaskSnapshot = { id: string; taskId: string; label: string; threadId: string; status: "pending" | "running" | "waiting_user" | "completed" | "failed" | "interrupted"; error?: string };
 
 function parseRequirementProposal(value: string): RequirementSummary | null {
   const match = value.match(/```pds-requirement-proposal\s*([\s\S]*?)```/i);
@@ -67,6 +68,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
   const [proposalSaving, setProposalSaving] = useState(false);
   const [workflow, setWorkflow] = useState<RequirementWorkflow | null>(null);
   const [workflowBusy, setWorkflowBusy] = useState(false);
+  const [currentTask, setCurrentTask] = useState<AgentTaskSnapshot | null>(null);
   const proposalKeyRef = useRef("");
   const contextKeyRef = useRef((projectPath ?? "") + "|" + (requirementPath ?? ""));
   const restoringSessionRef = useRef(false);
@@ -202,6 +204,8 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
       setConnected(false); setSending(false); setActiveTurnId(null); setApproval(null); setStatus("连接中断"); setError(data.error || "Codex 连接中断");
     } else if (event.type === "thread/started" || event.type === "thread/resumed") {
       setThreadId(data.threadId || data.thread?.id || null); setThreadName(data.name || "新对话");
+    } else if (event.type === "task/updated") {
+      if (!data.threadId || !threadId || data.threadId === threadId) setCurrentTask(data as AgentTaskSnapshot);
     } else if (event.type === "turn/started") {
       setActiveTurnId(data.turn?.id || null); setStatus("运行中");
     } else if (event.type === "turn/completed") {
@@ -254,6 +258,14 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
     setSessions(result.threads || []);
   }
 
+  async function loadTasks(targetThreadId: string) {
+    try {
+      const response = await fetch("/api/agent/tasks?threadId=" + encodeURIComponent(targetThreadId));
+      const result = await response.json();
+      if (response.ok) setCurrentTask((result.tasks || [])[0] ?? null);
+    } catch { /* task history is supplementary to the conversation */ }
+  }
+
   async function openSession(session: Session) {
     if (sending) return;
     try {
@@ -262,6 +274,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
       if (!response.ok) throw new Error(result.error || "恢复会话失败");
       setThreadId(result.threadId);
       setThreadName(result.name || session.name);
+      await loadTasks(session.threadId);
       setConnected(true);
       restoringSessionRef.current = (result.projectPath ?? null) !== projectPath || (result.requirementPath ?? null) !== requirementPath;
       onContextChange(result.projectPath ?? null, result.requirementPath ?? null);
@@ -374,7 +387,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "创建会话失败");
       setThreadId(result.threadId); setThreadName(result.name || "新对话");
-      setMessages([]); setApproval(null); setActiveTurnId(null); setProposal(null); setDraftPhase(null); proposalKeyRef.current = ""; setStatus("就绪"); setError("");
+      setMessages([]); setApproval(null); setActiveTurnId(null); setProposal(null); setDraftPhase(null); setCurrentTask(null); proposalKeyRef.current = ""; setStatus("就绪"); setError("");
       void loadSessions();
     } catch (reason) { setError(reason instanceof Error ? reason.message : "创建会话失败"); }
   }
@@ -456,6 +469,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
 
       <div className="agent-thread-name">{threadName}{threadId && <span title={threadId}>{threadId.slice(0, 12)}</span>}</div>
       {draftPhase === "exploration" && !requirementPath && <div className="agent-workflow-strip"><span>需求阶段：探索中</span></div>}
+      {currentTask && <div className="agent-workflow-strip"><span>当前任务：{currentTask.label} · {currentTask.status === "running" ? "执行中" : currentTask.status === "completed" ? "已完成" : currentTask.status === "failed" ? "失败" : currentTask.status === "interrupted" ? "已中断" : currentTask.status === "waiting_user" ? "等待确认" : "等待执行"}</span>{currentTask.error && <span>{currentTask.error}</span>}</div>}
       {workflow && <div className="agent-workflow-strip"><span>需求阶段：{workflow.phase === "design" ? "设计中" : workflow.phase === "review" ? "评审中" : "已完成"}</span>{workflow.phase === "design" && <button onClick={() => void transitionWorkflow("review")} disabled={workflowBusy}>提交评审</button>}{workflow.phase === "review" && <><button onClick={() => void transitionWorkflow("design")} disabled={workflowBusy}>退回设计</button><button onClick={() => void transitionWorkflow("completed")} disabled={workflowBusy}>完成需求</button></>}{workflow.phase === "completed" && <button onClick={() => void transitionWorkflow("design")} disabled={workflowBusy}>重新打开</button>}</div>}
       {error && <div className="agent-error">{error}</div>}
       <div className="agent-messages" ref={scrollRef}>
