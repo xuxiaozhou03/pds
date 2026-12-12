@@ -9,7 +9,7 @@ type RequirementSummary = { title: string; goal: string; targetUsers: string[]; 
 type RequirementWorkflow = { phase: "design" | "review" | "completed"; requirementPath: string };
 
 function parseRequirementProposal(value: string): RequirementSummary | null {
-  const match = value.match(/```pds-requirement-proposal\\s*([\\s\\S]*?)\\```/i);
+  const match = value.match(/```pds-requirement-proposal\s*([\s\S]*?)```/i);
   if (!match) return null;
   try {
     const raw = JSON.parse(match[1]) as Record<string, unknown>;
@@ -19,7 +19,7 @@ function parseRequirementProposal(value: string): RequirementSummary | null {
   } catch { return null; }
 }
 function hideProposalBlock(value: string) {
-  return value.replace(/```pds-requirement-proposal\\s*[\\s\\S]*?\\```/i, "\\n\\n（需求概要已整理，请在下方确认。）");
+  return value.replace(/```pds-requirement-proposal\s*[\s\S]*?```/i, "\n\n（需求概要已整理，请在下方确认。）");
 }
 
 type RuntimeInfo = {
