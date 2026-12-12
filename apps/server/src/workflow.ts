@@ -15,7 +15,7 @@ export type RequirementSummary = {
   openQuestions: string[];
 };
 type Draft = { threadId: string; projectPath: string; phase: "exploration" | "confirmation"; summary?: RequirementSummary; updatedAt: string };
-type Workflow = { requirementPath: string; projectPath: string; phase: "design" | "review" | "completed"; summary: RequirementSummary | null; createdAt: string; confirmedAt: string; updatedAt: string };
+type Workflow = { requirementPath: string; projectPath: string; phase: "design" | "review" | "completed"; createdAt: string; confirmedAt: string; updatedAt: string };
 type Store = { drafts: Record<string, Draft>; requirements: Record<string, Workflow> };
 
 const dataDir = path.resolve(process.env.PDS_DATA_DIR ?? path.join(os.homedir(), ".pds"));
@@ -142,7 +142,7 @@ export async function confirmRequirementDraft(threadId: string, workspaceRoot: s
   const now = new Date().toISOString();
   await fs.writeFile(path.join(requirementRoot, "requirement.md"), markdownForSummary(draft.summary), "utf8");
   store.requirements[requirementPath] = {
-    requirementPath, projectPath: draft.projectPath, phase: "design", summary: draft.summary,
+    requirementPath, projectPath: draft.projectPath, phase: "design",
     createdAt: now, confirmedAt: now, updatedAt: now,
   };
   delete store.drafts[threadId];
@@ -171,7 +171,6 @@ export async function getRequirementWorkflow(requirementPath: string, workspaceR
       requirementPath,
       projectPath: requirementPath.split("/").slice(0, 2).join("/"),
       phase: "design",
-      summary: null,
       createdAt: now,
       confirmedAt: now,
       updatedAt: now,
