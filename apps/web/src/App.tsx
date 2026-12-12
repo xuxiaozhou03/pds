@@ -14,7 +14,6 @@ type WorkspaceTree = {
   rootPath: string;
   projects: FileNode[];
   mdss: FileNode | null;
-  legacyRequirements?: FileNode | null;
 };
 type WorkspaceFile = {
   path: string;
@@ -233,13 +232,6 @@ export default function App() {
               ))
             ) : (
               <div className="tree-message">还没有 Project。<br />在工作区的 projects/ 下创建项目目录后，点击刷新。</div>
-            )}
-            {tree?.legacyRequirements && (
-              <>
-                <div className="tree-section">UNASSIGNED REQUIREMENTS</div>
-                <div className="tree-message">这些旧需求无法自动判断所属 Project。请先将其归属到某个 Project 的 requirements/ 目录。</div>
-                <TreeNode node={tree.legacyRequirements} depth={0} selectedPath={selectedPath} selectedContextPath={selectedContextPath} onSelect={selectFile} />
-              </>
             )}
             <div className="tree-section design-section">DESIGN SYSTEM</div>
             {tree?.mdss ? (

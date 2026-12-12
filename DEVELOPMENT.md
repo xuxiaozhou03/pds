@@ -323,7 +323,7 @@ DEV-03 实施约定：
 
 实施约定：
 - 前端从当前选中文件路径推导 Project（`projects/<project-id>`）和 Requirement（`projects/<project-id>/requirements/<requirement-id>`），每轮发送给服务端。
-- 服务端只接受符合工作区目录约定的相对路径，Project 路径为 projects/<project-id>，Requirement 路径为 projects/<project-id>/requirements/<requirement-id>；拒绝工作区根目录 requirements/、隐藏路径、路径穿越和符号链接。读取 `project.md`、`requirement.md`、`PRD.md` 和当前原型文件；拒绝隐藏路径、路径穿越和符号链接。
+- 服务端只接受符合工作区目录约定的相对路径，Project 路径为 `projects/<project-id>`，Requirement 路径为 `projects/<project-id>/requirements/<requirement-id>`；拒绝工作区根目录 `requirements/`、隐藏路径、路径穿越和符号链接。读取 `project.md`、`requirement.md`、`PRD.md` 和当前原型文件。
 - MDSS 从 `design-systems/mdss` 中挑选有限数量的 Markdown 规则文件注入上下文，并限制单文件大小与数量；目录为空时明确告知 Agent 不要臆造设计规范。
 - 没有选中 Project / Requirement 时，Agent 根据用户消息判断是否创建；已有上下文时优先在当前目录内修改。
 - Codex 的工作目录与沙箱仍限制在 PDS 工作区，所有文件操作继续遵循 Codex 审批策略。

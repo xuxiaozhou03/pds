@@ -60,6 +60,8 @@ async function ensureWorkspace() {
     const projectDirectories = projectEntries.filter((entry) => entry.isDirectory() && !entry.isSymbolicLink());
     const legacyRoot = path.join(workspaceRoot, "requirements");
     try {
+      const legacyStat = await fs.lstat(legacyRoot);
+      if (!legacyStat.isDirectory() || legacyStat.isSymbolicLink()) return;
       const legacyEntries = await fs.readdir(legacyRoot, { withFileTypes: true });
       if (projectDirectories.length === 1) {
         const projectRoot = path.join(projectsRoot, projectDirectories[0].name);

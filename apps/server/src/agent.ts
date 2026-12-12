@@ -145,7 +145,7 @@ async function buildAgentMessage(text: string, projectPath?: string, requirement
     "创建新 Project 时，必须一次性创建 projects/<英文slug>/、projects/<英文slug>/project.md 和 projects/<英文slug>/requirements/。如果用户同时描述了具体产品需求，再在该 Project 的 requirements/<英文slug>/ 下创建 Requirement；如果用户只要求创建项目，不要虚构需求。",
     "创建新 Requirement 时，必须先确认当前 Project 路径；只允许写入当前 Project 的 requirements/<英文slug>/。没有选中 Project 且工作区存在多个 Project 时，先询问用户归属，不得猜测。没有任何 Project 时，只有用户明确要求创建项目或需求所属项目可从输入中唯一确定，才先创建 Project。",
     "已有 Project / Requirement 上下文时优先在当前目录维护，不要擅自新建另一个 Project 或需求。当前 Requirement 已存在时，修改其 requirement.md、PRD.md 或 prototype/；不要另建目录绕开现有产物。PRD 与原型可以独立创建和修改。",
-    "路径必须使用工作区相对路径，并严格遵循 projects/<project-id>/requirements/<requirement-id>/；写入前检查目标是否已存在，禁止覆盖无关文件。禁止把需求写到 projects/ 之外或工作区根目录 requirements/。"
+    "路径必须使用工作区相对路径，并严格遵循 projects/<project-id>/requirements/<requirement-id>/；写入前检查目标是否已存在，禁止覆盖无关文件。禁止把需求写到 projects/ 之外或工作区根目录 requirements/。",
     "原型资源使用 prototype/ 内相对路径，保证本地预览可加载。",
     "只遵循本轮实际提供的 MDSS 规则；如果没有提供 MDSS 内容，不要虚构设计令牌或组件。",
     "完成后列出实际写入的工作区相对路径和变更摘要。"
