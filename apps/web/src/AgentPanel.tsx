@@ -40,6 +40,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
   const [historyOpen, setHistoryOpen] = useState(false);
   const contextKeyRef = useRef((projectPath ?? "") + "|" + (requirementPath ?? ""));
   const restoringSessionRef = useRef(false);
+  const pendingContextSwitchRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const onFilesChangedRef = useRef(onFilesChanged);
 
@@ -154,10 +155,19 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
 
   useEffect(() => {
     const nextKey = (projectPath ?? "") + "|" + (requirementPath ?? "");
-    if (contextKeyRef.current === nextKey) return;
-    contextKeyRef.current = nextKey;
-    if (restoringSessionRef.current) { restoringSessionRef.current = false; return; }
-    if (connected && !sending) void newThread();
+    if (contextKeyRef.current !== nextKey) {
+      contextKeyRef.current = nextKey;
+      if (restoringSessionRef.current) { restoringSessionRef.current = false; return; }
+      if (connected) {
+        if (sending) pendingContextSwitchRef.current = true;
+        else void newThread();
+      }
+      return;
+    }
+    if (pendingContextSwitchRef.current && connected && !sending) {
+      pendingContextSwitchRef.current = false;
+      void newThread();
+    }
   }, [projectPath, requirementPath, connected, sending]);
 
   useEffect(() => {
