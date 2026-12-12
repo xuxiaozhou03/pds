@@ -157,6 +157,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "确认需求失败");
       setProposal(null);
+      setDraftPhase(null);
       proposalKeyRef.current = "";
       onFilesChangedRef.current();
       onContextChange(projectPath, result.requirementPath);
@@ -265,7 +266,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
       restoringSessionRef.current = (result.projectPath ?? null) !== projectPath || (result.requirementPath ?? null) !== requirementPath;
       onContextChange(result.projectPath ?? null, result.requirementPath ?? null);
       setMessages([]);
-      setProposal(null); proposalKeyRef.current = "";
+      setProposal(null); setDraftPhase(null); proposalKeyRef.current = "";
       await loadHistory(session.threadId);
       await loadProposal(session.threadId);
       setHistoryOpen(false);
@@ -385,6 +386,16 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
     if (threadName === "新对话") setThreadName(text.replace(/\s+/g, " ").slice(0, 32));
     setMessages((items) => [...items, { id: "user-" + Date.now(), role: "user", text }]);
     try {
+      if (draftPhase && projectPath && !requirementPath) {
+        const explorationResponse = await fetch("/api/requirements/exploration", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ threadId, projectPath }),
+        });
+        const explorationResult = await explorationResponse.json();
+        if (!explorationResponse.ok) throw new Error(explorationResult.error || "更新需求探索状态失败");
+        setDraftPhase("exploration");
+      }
       const response = await fetch("/api/agent/messages", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text, projectPath, requirementPath }),
@@ -443,7 +454,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
         </div>
       )}
 
-      <div className="agent-thread-name">{threadName}{threadId && <span title={threadId}>{threadId.slice(0, 12)}</span>}</div>
+      <div className="agent-thread-name">{threadName}{threadId && <span title={threadId}>{threadId.slice(0, 12)}</span>}</div>\n      {draftPhase === "exploration" && !requirementPath && <div className="agent-workflow-strip"><span>需求阶段：探索中</span></div>}
       {workflow && <div className="agent-workflow-strip"><span>需求阶段：{workflow.phase === "design" ? "设计中" : workflow.phase === "review" ? "评审中" : "已完成"}</span>{workflow.phase === "design" && <button onClick={() => void transitionWorkflow("review")} disabled={workflowBusy}>提交评审</button>}{workflow.phase === "review" && <><button onClick={() => void transitionWorkflow("design")} disabled={workflowBusy}>退回设计</button><button onClick={() => void transitionWorkflow("completed")} disabled={workflowBusy}>完成需求</button></>}{workflow.phase === "completed" && <button onClick={() => void transitionWorkflow("design")} disabled={workflowBusy}>重新打开</button>}</div>}
       {error && <div className="agent-error">{error}</div>}
       <div className="agent-messages" ref={scrollRef}>
@@ -451,7 +462,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
           <div className="conversation-empty">
             <span className="assistant-mark large">✳</span>
             <strong>{connected ? "开始一段新的对话" : "连接 Codex 开始对话"}</strong>
-            <p>在这里与 Codex 连续讨论。Agent 会结合当前上下文创建或维护 Project、Requirement、需求文档和 HTML 原型。</p>
+            <p>可以进行产品讨论或探索新需求。确认需求前，PDS 不会创建需求文件。</p>
           </div>
         ) : messages.map((item) => item.role === "activity" ? (
           <div className="agent-activity" key={item.id}><i />{item.text}</div>
