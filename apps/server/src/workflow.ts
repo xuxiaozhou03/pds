@@ -17,6 +17,10 @@ export type RequirementSummary = {
 type Draft = { threadId: string; projectPath: string; phase: "exploration" | "confirmation"; summary?: RequirementSummary; updatedAt: string };
 type Workflow = { requirementPath: string; projectPath: string; phase: "design" | "review" | "completed"; createdAt: string; confirmedAt: string; updatedAt: string };
 type Store = { drafts: Record<string, Draft>; requirements: Record<string, Workflow> };
+type ReadOnlyAccess = { type: "restricted"; readableRoots: string[] };
+type SandboxPolicy =
+  | { type: "readOnly"; access: ReadOnlyAccess }
+  | { type: "workspaceWrite"; writableRoots: string[]; readOnlyAccess: ReadOnlyAccess };
 
 const dataDir = path.resolve(process.env.PDS_DATA_DIR ?? path.join(os.homedir(), ".pds"));
 const storeFile = path.join(dataDir, "requirement-workflows.json");
@@ -197,8 +201,8 @@ export async function transitionRequirement(requirementPath: string, phase: unkn
   await writeStore(store);
   return workflow;
 }
-export async function getRequirementSandbox(requirementPath: string | undefined, workspaceRoot: string) {
-  const readOnlyAccess = { type: "restricted", readableRoots: [workspaceRoot] };
+export async function getRequirementSandbox(requirementPath: string | undefined, workspaceRoot: string): Promise<SandboxPolicy> {
+  const readOnlyAccess: ReadOnlyAccess = { type: "restricted", readableRoots: [workspaceRoot] };
   if (!requirementPath) return { type: "readOnly", access: readOnlyAccess };
   try {
     const workflow = await getRequirementWorkflow(requirementPath, workspaceRoot);
