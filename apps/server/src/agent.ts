@@ -175,7 +175,7 @@ async function buildAgentMessage(text: string, projectPath?: string, requirement
   } else {
     const workflow = await getRequirementWorkflow(validRequirement, workspaceRoot).catch(() => null);
     workflowGuidance = workflow
-      ? "\n\n当前 PDS Requirement 工作流阶段：" + workflow.phase + "。仅当阶段为 design、review 或 completed 时允许写入；阶段状态由 PDS 服务端控制。"
+      ? "\n\n当前 PDS Requirement 工作流阶段：" + workflow.phase + "。仅当阶段为 design 或 review 时允许写入；completed 阶段只读，重新打开后才能继续修改。阶段状态由 PDS 服务端控制。"
       : "\n\n当前 Requirement 工作流状态无法读取，本轮按只读方式处理。";
   }
   const contextText = files.join("\n\n").slice(0, 48_000);
