@@ -216,6 +216,33 @@ app.get("/api/workspace/tree", async (c) => {
   }
 });
 
+app.post("/api/projects", async (c) => {
+  try {
+    await ensureWorkspace();
+    const body = await c.req.json<{ name?: string; description?: string }>();
+    const name = body.name?.trim();
+    const description = body.description?.trim() ?? "";
+    if (!name) return c.json({ error: "项目名称不能为空" }, 400);
+    if (name.length > 80 || description.length > 2000) return c.json({ error: "项目名称最多 80 字，简介最多 2000 字" }, 400);
+    const base = name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48);
+    const id = base || `project-${Date.now()}`;
+    const projectPath = path.join(projectsRoot, id);
+    try {
+      await fs.mkdir(projectPath);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") return c.json({ error: "项目目录已存在，请调整项目名称" }, 409);
+      throw error;
+    }
+    await fs.mkdir(path.join(projectPath, "requirements"), { recursive: true });
+    const content = [`# ${name}`, "", description || "## 项目背景\n\n待补充。", "", "## 项目目标", "", "待补充。", ""].join("\n");
+    await fs.writeFile(path.join(projectPath, "project.md"), content, "utf8");
+    c.header("Cache-Control", "no-store");
+    return c.json({ project: { name: id, path: `projects/${id}`, kind: "directory" }, projectPath: `projects/${id}` }, 201);
+  } catch (error) {
+    return errorResponse(c, error);
+  }
+});
+
 app.get("/api/workspace/file", async (c) => {
   try {
     await ensureWorkspace();
