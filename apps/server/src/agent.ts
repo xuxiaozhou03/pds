@@ -138,7 +138,7 @@ async function connect() {
     const childProcess = spawn(childProcess.env.CODEX_BIN ?? "codex", ["app-server", "--listen", "stdio://"], {
       cwd: workspaceRoot,
       stdio: ["pipe", "pipe", "pipe"],
-      env: childProcess.env,
+      env: process.env,
     });
     child = process;
     lastError = null;
