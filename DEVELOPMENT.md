@@ -440,7 +440,8 @@ DEV-03 实施约定：
 - Codex 子进程启动失败、断开和重启。
 - Thread 创建、连续 Turn、事件转发和恢复。
 - Codex 认证账户、模型 Provider 和默认模型信息读取；服务信息不包含 API Key、Token 或配置文件原文。
-- Agent 文件修改后预览更新。\n- Requirement 草稿确认、状态转换和沙箱写入范围通过 `npm test` 覆盖。
+- Agent 文件修改后预览更新。
+- Requirement 草稿确认、状态转换和沙箱写入范围通过 `npm test` 覆盖。
 - 未授权的文件或命令操作不会被静默放行。
 
 真实 Codex 集成测试需要本机已安装 Codex CLI，并完成 Codex 当前配置所需的认证和 Provider 配置（可为官方服务或兼容的第三方服务）。没有实际运行过的能力不得标记为已验证。
