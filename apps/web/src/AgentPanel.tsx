@@ -5,6 +5,23 @@ type Message = { id: string; role: "user" | "assistant" | "activity"; text: stri
 type Session = { threadId: string; name: string; updatedAt: string; projectPath?: string | null; requirementPath?: string | null };
 type Approval = { requestId: string | number; method: string; command?: string; reason?: string; host?: string; protocol?: string };
 
+type RequirementSummary = { title: string; goal: string; targetUsers: string[]; problem: string; scenarios: string[]; features: string[]; rules: string[]; exclusions: string[]; openQuestions: string[] };
+type RequirementWorkflow = { phase: "design" | "review" | "completed"; requirementPath: string };
+
+function parseRequirementProposal(value: string): RequirementSummary | null {
+  const match = value.match(/```pds-requirement-proposal\\s*([\\s\\S]*?)\\```/i);
+  if (!match) return null;
+  try {
+    const raw = JSON.parse(match[1]) as Record<string, unknown>;
+    if (typeof raw.title !== "string" || typeof raw.goal !== "string" || typeof raw.problem !== "string") return null;
+    const list = (item: unknown) => Array.isArray(item) ? item.filter((entry): entry is string => typeof entry === "string") : [];
+    return { title: raw.title, goal: raw.goal, problem: raw.problem, targetUsers: list(raw.targetUsers), scenarios: list(raw.scenarios), features: list(raw.features), rules: list(raw.rules), exclusions: list(raw.exclusions), openQuestions: list(raw.openQuestions) };
+  } catch { return null; }
+}
+function hideProposalBlock(value: string) {
+  return value.replace(/```pds-requirement-proposal\\s*[\\s\\S]*?\\```/i, "\\n\\n（需求概要已整理，请在下方确认。）");
+}
+
 type RuntimeInfo = {
   model: { id: string | null; name: string | null };
   provider: { id: string | null; name: string; kind: "official" | "gateway" | "custom" | "local" | "cloud" | "unknown"; host: string | null };
@@ -38,6 +55,11 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
   const [refreshingInfo, setRefreshingInfo] = useState(false);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [proposal, setProposal] = useState<RequirementSummary | null>(null);
+  const [proposalBusy, setProposalBusy] = useState(false);
+  const [workflow, setWorkflow] = useState<RequirementWorkflow | null>(null);
+  const [workflowBusy, setWorkflowBusy] = useState(false);
+  const proposalKeyRef = useRef("");
   const contextKeyRef = useRef((projectPath ?? "") + "|" + (requirementPath ?? ""));
   const restoringSessionRef = useRef(false);
   const pendingContextSwitchRef = useRef(false);
@@ -45,6 +67,89 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
   const onFilesChangedRef = useRef(onFilesChanged);
 
   useEffect(() => { onFilesChangedRef.current = onFilesChanged; }, [onFilesChanged]);
+
+  async function loadProposal(targetThreadId: string) {
+    try {
+      const response = await fetch("/api/requirements/proposals/" + encodeURIComponent(targetThreadId));
+      const result = await response.json();
+      if (response.ok) setProposal(result.draft?.summary ?? null);
+    } catch { /* proposal can be recovered from the conversation */ }
+  }
+
+  useEffect(() => {
+    if (!requirementPath) {
+      setWorkflow(null);
+      return;
+    }
+    let active = true;
+    fetch("/api/requirements/workflow?" + new URLSearchParams({ path: requirementPath }))
+      .then((response) => response.json())
+      .then((result) => { if (active && result.workflow) setWorkflow(result.workflow); })
+      .catch(() => { if (active) setWorkflow(null); });
+    return () => { active = false; };
+  }, [requirementPath]);
+
+  useEffect(() => {
+    if (sending || !threadId || !projectPath || requirementPath) return;
+    const lastAssistant = [...messages].reverse().find((item) => item.role === "assistant");
+    if (!lastAssistant) return;
+    const next = parseRequirementProposal(lastAssistant.text);
+    if (!next) return;
+    const key = threadId + ":" + JSON.stringify(next);
+    if (proposalKeyRef.current === key) return;
+    proposalKeyRef.current = key;
+    setProposal(next);
+    void fetch("/api/requirements/proposals", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ threadId, projectPath, summary: next }),
+    }).then(async (response) => {
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "保存需求概要失败");
+    }).catch((reason) => setError(reason instanceof Error ? reason.message : "保存需求概要失败"));
+  }, [messages, sending, threadId, projectPath, requirementPath]);
+
+  async function confirmProposal() {
+    if (!threadId || !projectPath || !proposal || proposalBusy) return;
+    setProposalBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/requirements/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ threadId }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "确认需求失败");
+      setProposal(null);
+      proposalKeyRef.current = "";
+      onFilesChangedRef.current();
+      onContextChange(projectPath, result.requirementPath);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "确认需求失败");
+    } finally {
+      setProposalBusy(false);
+    }
+  }
+
+  async function transitionWorkflow(nextPhase: "review" | "completed" | "design") {
+    if (!requirementPath || workflowBusy) return;
+    setWorkflowBusy(true);
+    try {
+      const response = await fetch("/api/requirements/workflow/transition", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: requirementPath, phase: nextPhase }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "更新需求阶段失败");
+      setWorkflow(result.workflow);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "更新需求阶段失败");
+    } finally {
+      setWorkflowBusy(false);
+    }
+  }
 
   function activity(text: string) {
     setMessages((items) => [...items, { id: "activity-" + Date.now() + "-" + items.length, role: "activity", text }]);
@@ -126,6 +231,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
       onContextChange(result.projectPath ?? null, result.requirementPath ?? null);
       setMessages([]);
       await loadHistory(session.threadId);
+      await loadProposal(session.threadId);
       setHistoryOpen(false);
       setStatus("已恢复");
       setError("");
@@ -161,6 +267,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
           await loadHistory();
         }
         await loadSessions();
+        if (result.threadId) await loadProposal(result.threadId);
       }
     }).catch(() => undefined);
     const events = new EventSource("/api/agent/events");
@@ -230,7 +337,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "创建会话失败");
       setThreadId(result.threadId); setThreadName(result.name || "新对话");
-      setMessages([]); setApproval(null); setActiveTurnId(null); setStatus("就绪"); setError("");
+      setMessages([]); setApproval(null); setActiveTurnId(null); setProposal(null); proposalKeyRef.current = ""; setStatus("就绪"); setError("");
       void loadSessions();
     } catch (reason) { setError(reason instanceof Error ? reason.message : "创建会话失败"); }
   }
@@ -238,7 +345,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
   async function sendMessage() {
     const text = input.trim();
     if (!text || sending || !connected) return;
-    setInput(""); setSending(true); setStatus("运行中"); setError("");
+    setInput(""); setSending(true); setProposal(null); setStatus("运行中"); setError("");
     if (threadName === "新对话") setThreadName(text.replace(/\s+/g, " ").slice(0, 32));
     setMessages((items) => [...items, { id: "user-" + Date.now(), role: "user", text }]);
     try {
@@ -300,7 +407,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
         </div>
       )}
 
-      <div className="agent-thread-name">{threadName}{threadId && <span title={threadId}>{threadId.slice(0, 12)}</span>}</div>
+      <div className="agent-thread-name">{threadName}{threadId && <span title={threadId}>{threadId.slice(0, 12)}</span>}</div>\n      {workflow && <div className="agent-workflow-strip"><span>需求阶段：{workflow.phase === "design" ? "设计中" : workflow.phase === "review" ? "评审中" : "已完成"}</span>{workflow.phase === "design" && <button onClick={() => void transitionWorkflow("review")} disabled={workflowBusy}>提交评审</button>}{workflow.phase === "review" && <button onClick={() => void transitionWorkflow("completed")} disabled={workflowBusy}>完成需求</button>}{workflow.phase === "completed" && <button onClick={() => void transitionWorkflow("design")} disabled={workflowBusy}>重新打开</button>}</div>}
       {error && <div className="agent-error">{error}</div>}
       <div className="agent-messages" ref={scrollRef}>
         {messages.length === 0 ? (
@@ -314,9 +421,25 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
         ) : (
           <div className={"agent-message " + item.role} key={item.id}>
             <div className="agent-message-role">{item.role === "user" ? "你" : "Codex"}</div>
-            <div className="agent-message-bubble">{item.role === "assistant" ? <ReactMarkdown>{item.text}</ReactMarkdown> : item.text}</div>
+            <div className="agent-message-bubble">{item.role === "assistant" ? <ReactMarkdown>{hideProposalBlock(item.text)}</ReactMarkdown> : item.text}</div>
           </div>
         ))}
+        {proposal && !requirementPath && (
+          <div className="agent-proposal">
+            <div className="agent-proposal-heading"><strong>需求概要</strong><span>等待你确认</span></div>
+            <h4>{proposal.title}</h4>
+            <p>{proposal.goal}</p>
+            <p><b>要解决的问题：</b>{proposal.problem}</p>
+            {proposal.targetUsers.length > 0 && <p><b>目标用户：</b>{proposal.targetUsers.join("、")}</p>}
+            {proposal.scenarios.length > 0 && <p><b>核心场景：</b>{proposal.scenarios.join("；")}</p>}
+            {proposal.features.length > 0 && <p><b>功能范围：</b>{proposal.features.join("、")}</p>}
+            {proposal.rules.length > 0 && <p><b>关键规则：</b>{proposal.rules.join("；")}</p>}
+            {proposal.exclusions.length > 0 && <p><b>明确不做：</b>{proposal.exclusions.join("、")}</p>}
+            {proposal.openQuestions.length > 0 && <p><b>待确认：</b>{proposal.openQuestions.join("；")}</p>}
+            <div><button onClick={() => void confirmProposal()} disabled={proposalBusy}>{proposalBusy ? "创建中…" : "确认需求并创建"}</button></div>
+            <small>如果概要不准确，可以继续在对话中提出修改；确认前不会创建需求文件。</small>
+          </div>
+        )}
         {approval && (
           <div className="agent-approval">
             <strong>{approval.method.includes("fileChange") ? "请求修改文件" : approval.method.includes("permissions") ? "请求额外权限" : "需要你的许可"}</strong>
