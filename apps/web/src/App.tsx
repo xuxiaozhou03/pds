@@ -275,7 +275,7 @@ export default function App() {
                 <TreeNode key={project.path} node={project} depth={0} selectedPath={selectedPath} selectedContextPath={selectedContextPath} onSelect={selectFile} />
               ))
             ) : (
-              <div className="tree-message">还没有 Project。<br />在工作区的 projects/ 下创建项目目录后，点击刷新。</div>
+              <div className="tree-message">还没有 Project。<br />点击上方「新建项目」开始。</div>
             )}
             {tree?.legacyRequirements && (
               <>
