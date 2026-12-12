@@ -108,4 +108,10 @@ Agent API：
 DEV-04 中 Agent 每轮接收当前 Project、Requirement 与 MDSS 上下文；PDS 原生渲染 Markdown 与隔离预览 HTML，Agent 不启动预览服务或运行项目命令。
 
 DEV-05 中，新需求在探索阶段使用 Codex read-only sandbox；PDS 展示结构化需求概要，只有用户点击确认后才创建 Requirement。进入设计阶段后，Agent 的写入范围限制在当前 Requirement 目录。工作流状态保存在本地应用数据中，需求正文仍以工作区文件为准。
-\n\n运行 Requirement 工作流单元测试：\n\n```bash\nnpm test\n```\n
+
+
+运行 Requirement 工作流单元测试：
+
+```bash
+npm test
+```
