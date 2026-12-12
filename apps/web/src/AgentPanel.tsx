@@ -34,7 +34,7 @@ export default function AgentPanel() {
       setConnected(true); setError("");
       setThreadId(data.threadId || null); setThreadName(data.threadName || "新对话");
     } else if (event.type === "connection/closed") {
-      setConnected(false); setStatus("连接中断"); setError(data.error || "Codex 连接中断");
+      setConnected(false); setSending(false); setActiveTurnId(null); setApproval(null); setStatus("连接中断"); setError(data.error || "Codex 连接中断");
     } else if (event.type === "thread/started" || event.type === "thread/resumed") {
       setThreadId(data.threadId || data.thread?.id || null); setThreadName(data.name || "新对话");
     } else if (event.type === "turn/started") {
