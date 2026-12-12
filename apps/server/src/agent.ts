@@ -60,7 +60,7 @@ function send(message: Record<string, unknown>) {
 }
 
 function rpc(method: string, params: Record<string, unknown> = {}) {
-  const id = ++requestId;
+  const id = "pds-" + ++requestId;
   return new Promise<any>((resolve, reject) => {
     pending.set(id, { resolve, reject });
     try {
