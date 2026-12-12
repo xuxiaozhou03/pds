@@ -290,6 +290,10 @@ DEV-03 实施约定：
 - 审批：命令执行和文件变更请求以内嵌卡片呈现，用户选择后将决定回复给 App Server。PDS 不自行批准或绕过 Codex 权限策略。
 - 沙箱：Thread 使用工作区根目录作为 `cwd`，配置 `workspace-write` 与 `on-request`；DEV-04 再将 cwd 收敛到当前 Project。
 - 会话元数据：保存在 `PDS_DATA_DIR`（默认用户主目录下的 `.pds/agent-state.json`），不存储消息正文或 Codex 凭据。历史从 App Server Thread 读取。
+
+- 运行环境信息：连接后通过 App Server 的 \`account/read\`、\`config/read\`、\`model/list\` 查询认证状态、当前 Provider 配置和默认模型；通过 \`GET /api/agent/info\` 手动刷新，连接状态接口也返回最近一次结果。
+- 信息展示必须区分 **Codex 认证账户** 与 **模型服务 Provider**。ChatGPT 账号认证不代表当前模型一定走 OpenAI 官方服务；若 Provider 指向第三方网关，应展示 Provider 名称及服务域名。
+- 只向前端返回模型 ID/显示名、Provider ID/名称、服务域名、认证类型和可用的套餐类型；不得返回 API Key、Token、完整认证对象或配置文件原文。无法确认时明确显示未知，不根据账号类型猜测模型服务来源。
 - 本阶段暂不注入 Project / Requirement / MDSS 上下文，不触发产物生成。
 - PDS 不提供模型 Provider 配置页面；新建 Thread 默认使用 Codex 当前配置的默认模型。用户更换 Codex 默认模型或 Provider 后，新建的 Thread 应遵循 Codex 的配置行为。
 - 当前 PDS 不读取 ChatGPT 桌面客户端或其他聊天客户端的配置。第三方模型若只配置在其他客户端中，用户需要先将同一服务配置到 Codex；配置成功后 PDS 无需额外适配。
