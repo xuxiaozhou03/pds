@@ -381,8 +381,8 @@ DEV-03 实施约定：
 - 当前没有选中 Project 时，Agent 只能讨论并要求用户选择 Project。
 - 当前选中 Project、未选中 Requirement 时，Agent 先区分普通讨论与新需求意图；普通讨论不创建草稿。Agent 明确进入新需求探索后，通过 `pds-requirement-exploration` 标记让 PDS 按 Thread 建立探索草稿；形成概要后再通过 `pds-requirement-proposal` JSON 代码块提交结构化概要。
 - PDS 保存概要并展示确认卡片。用户点击「确认需求并创建」后，服务端才创建 `projects/<project-id>/requirements/<requirement-id>/requirement.md`，并把 Requirement 状态置为 `design`。
-- 需求探索和确认阶段的每个 `turn/start` 使用 Codex App Server 的 `sandboxPolicy.type = readOnly`，读取范围限制在 PDS 工作区；因此不能依赖 Prompt 阻止文件写入。
-- 选中已确认 Requirement 后，PDS 根据工作流状态设置 turn-level sandbox：`design` / `review` 仅允许写入当前 Requirement 目录；`completed` 只读，重新打开后恢复写入。
+- 需求探索和确认阶段的每个 `turn/start` 使用 Codex App Server 的 `sandboxPolicy.type = readOnly`，系统级阻止文件写入；读取权限沿用 Codex 默认只读策略，当前不额外限制可读取目录。
+- 选中已确认 Requirement 后，PDS 根据工作流状态设置 turn-level sandbox：`design` / `review` 使用 `workspaceWrite`，`writableRoots` 仅包含当前 Requirement 目录且关闭网络；`completed` 使用 `readOnly`，重新打开后恢复写入。读取权限仍遵循 Codex 默认策略。
 - 历史 Requirement 若没有工作流元数据，首次读取时按兼容规则初始化为 `design`，避免破坏已有工作区。
 - 系统验收与产品验收分离：PDS 管理状态、路径和文件创建；用户负责确认需求与最终产品质量。
 
@@ -411,7 +411,7 @@ DEV-03 实施约定：
 
 - 需求概要通过 Agent 约定的结构化代码块回传；用户需要修改概要时继续在对话中提出修改，不提供独立表单编辑器。
 - 复杂需求变更影响分析、产物完整性校验和多任务调度不在 DEV-05 范围，分别由后续任务处理。
-- Codex 的沙箱写入范围是当前 Requirement 目录，不代表 PDS 已实现细粒度文件级审批。
+- Codex 的沙箱写入范围是当前 Requirement 目录；读取权限仍遵循 Codex 默认只读策略，当前不限制在 PDS 工作区内。PDS 尚未实现细粒度文件级审批。
 
 ## DEV-06：领域任务执行（计划）
 
