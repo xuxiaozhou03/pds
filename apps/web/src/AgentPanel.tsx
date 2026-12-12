@@ -120,7 +120,8 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
       if (!response.ok) throw new Error(result.error || "恢复会话失败");
       setThreadId(result.threadId);
       setThreadName(result.name || session.name);
-      restoringSessionRef.current = true;
+      setConnected(true);
+      restoringSessionRef.current = (result.projectPath ?? null) !== projectPath || (result.requirementPath ?? null) !== requirementPath;
       onContextChange(result.projectPath ?? null, result.requirementPath ?? null);
       setMessages([]);
       await loadHistory(session.threadId);
