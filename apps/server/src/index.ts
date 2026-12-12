@@ -219,6 +219,8 @@ app.get("/api/workspace/tree", async (c) => {
 app.post("/api/projects", async (c) => {
   try {
     await ensureWorkspace();
+    const projectsStat = await fs.lstat(projectsRoot);
+    if (!projectsStat.isDirectory() || projectsStat.isSymbolicLink()) throw new Error("Project directory is not safe");
     const body = await c.req.json<{ name?: string; description?: string }>();
     const name = body.name?.trim();
     const description = body.description?.trim() ?? "";
