@@ -89,6 +89,7 @@ export default function AgentPanel() {
       setThreadId(result.threadId || null);
       setThreadName(result.threadName || "新对话");
       setActiveTurnId(result.activeTurnId || null);
+      setSending(Boolean(result.activeTurnId));
       setStatus(result.activeTurnId ? "运行中" : result.threadId ? "已恢复" : "未开始");
       if (result.connected) await loadHistory();
     }).catch(() => undefined);
@@ -178,7 +179,7 @@ export default function AgentPanel() {
         <span>{connected ? "Codex 已连接" : connecting ? "正在连接…" : "Codex 尚未连接"}</span>
         <span className="agent-status-spacer" /><span>{status}</span>
         {!connected && <button className="agent-connect" onClick={connectAgent} disabled={connecting}>{connecting ? "连接中…" : "连接 Codex"}</button>}
-        {connected && <button className="agent-connect" onClick={connectAgent} disabled={connecting}>重连</button>}
+        {connected && <button className="agent-connect" onClick={connectAgent} disabled={connecting}>检查连接</button>}
       </div>
       <div className="agent-thread-name">{threadName}{threadId && <span title={threadId}>{threadId.slice(0, 12)}</span>}</div>
       {error && <div className="agent-error">{error}</div>}
