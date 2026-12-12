@@ -100,6 +100,7 @@ Agent API：
 - `POST /api/agent/interrupt`：中断当前执行轮次。
 - `POST /api/agent/approvals/:requestId`：响应当前已支持的审批请求。
 - `GET /api/agent/events`：SSE 事件流。
+- `POST /api/requirements/exploration`：开始或重新开始当前会话的需求探索（仅在 Agent 识别到新需求意图后调用）。
 - `POST /api/requirements/proposals` / `GET /api/requirements/proposals/:threadId`：保存和恢复尚未确认的需求概要。
 - `POST /api/requirements/confirm`：用户明确确认后创建 Requirement 目录和 `requirement.md`。
 - `GET /api/requirements/workflow?path=<relative-path>`：读取 Requirement 阶段。
