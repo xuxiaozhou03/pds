@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -66,6 +66,6 @@ test("legacy Requirement directories are initialized in design phase", async () 
   assert.equal(state.phase, "design");
 });
 
-test.after(async () => {
+after(async () => {
   await rm(root, { recursive: true, force: true });
 });
