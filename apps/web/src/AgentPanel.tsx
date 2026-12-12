@@ -304,7 +304,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
           await loadHistory();
         }
         await loadSessions();
-        if (result.threadId) await loadProposal(result.threadId);
+        if (result.threadId && currentKey === savedKey) await loadProposal(result.threadId);
       }
     }).catch(() => undefined);
     const events = new EventSource("/api/agent/events");
