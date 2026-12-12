@@ -13,6 +13,7 @@ let confirmedRequirementPath = "";
 
 test("requirement exploration requires explicit confirmation before creation", async () => {
   const threadId = "thread-test-1";
+  assert.equal(await workflow.getRequirementDraft("ordinary-discussion"), null);
   await workflow.beginRequirementExploration(threadId, "projects/demo");
   assert.equal((await workflow.getRequirementDraft(threadId))?.phase, "exploration");
   await assert.rejects(() => workflow.confirmRequirementDraft(threadId, workspaceRoot));
@@ -30,6 +31,10 @@ test("requirement exploration requires explicit confirmation before creation", a
   };
   await workflow.saveRequirementProposal(threadId, "projects/demo", summary);
   assert.equal((await workflow.getRequirementDraft(threadId))?.phase, "confirmation");
+  await workflow.beginRequirementExploration(threadId, "projects/demo");
+  assert.equal((await workflow.getRequirementDraft(threadId))?.phase, "exploration");
+  assert.equal((await workflow.getRequirementDraft(threadId))?.summary, undefined);
+  await workflow.saveRequirementProposal(threadId, "projects/demo", summary);
 
   const result = await workflow.confirmRequirementDraft(threadId, workspaceRoot);
   assert.equal(result.phase, "design");
