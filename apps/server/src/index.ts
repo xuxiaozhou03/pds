@@ -3,6 +3,7 @@ import { Hono, type Context } from "hono";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import agentRouter from "./agent";
+import { confirmRequirementDraft, getRequirementDraft, getRequirementWorkflow, saveRequirementProposal, transitionRequirement } from "./workflow";
 
 type FileNode = {
   name: string;
@@ -240,6 +241,59 @@ app.post("/api/projects", async (c) => {
     await fs.writeFile(path.join(projectPath, "project.md"), content, "utf8");
     c.header("Cache-Control", "no-store");
     return c.json({ project: { name: id, path: `projects/${id}`, kind: "directory" }, projectPath: `projects/${id}` }, 201);
+  } catch (error) {
+    return errorResponse(c, error);
+  }
+});
+
+app.post("/api/requirements/proposals", async (c) => {
+  try {
+    const body = await c.req.json<{ threadId?: string; projectPath?: string; summary?: unknown }>();
+    if (!body.threadId || !body.projectPath) return c.json({ error: "缺少会话或 Project 信息" }, 400);
+    const draft = await saveRequirementProposal(body.threadId, body.projectPath, body.summary);
+    return c.json({ draft });
+  } catch (error) {
+    return errorResponse(c, error);
+  }
+});
+
+app.get("/api/requirements/proposals/:threadId", async (c) => {
+  try {
+    return c.json({ draft: await getRequirementDraft(c.req.param("threadId")) });
+  } catch (error) {
+    return errorResponse(c, error);
+  }
+});
+
+app.post("/api/requirements/confirm", async (c) => {
+  try {
+    await ensureWorkspace();
+    const body = await c.req.json<{ threadId?: string }>();
+    if (!body.threadId) return c.json({ error: "缺少会话 ID" }, 400);
+    const result = await confirmRequirementDraft(body.threadId, workspaceRoot);
+    c.header("Cache-Control", "no-store");
+    return c.json(result, 201);
+  } catch (error) {
+    return errorResponse(c, error);
+  }
+});
+
+app.get("/api/requirements/workflow", async (c) => {
+  try {
+    await ensureWorkspace();
+    const requirementPath = c.req.query("path") ?? "";
+    return c.json({ workflow: await getRequirementWorkflow(requirementPath, workspaceRoot) });
+  } catch (error) {
+    return errorResponse(c, error);
+  }
+});
+
+app.post("/api/requirements/workflow/transition", async (c) => {
+  try {
+    await ensureWorkspace();
+    const body = await c.req.json<{ path?: string; phase?: string }>();
+    if (!body.path) return c.json({ error: "缺少 Requirement 路径" }, 400);
+    return c.json({ workflow: await transitionRequirement(body.path, body.phase, workspaceRoot) });
   } catch (error) {
     return errorResponse(c, error);
   }
