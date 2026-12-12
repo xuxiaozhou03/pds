@@ -359,7 +359,7 @@ DEV-03 实施约定：
 - 长对话只在右侧消息区域滚动，页面整体和输入框高度保持稳定。
 
 实施约定：
-- 会话索引仅保存 Thread ID、显示名称、更新时间和 Project / Requirement 相对路径；聊天正文仍由 Codex App Server Thread 管理。
+- 会话历史优先通过 Codex App Server `thread/list` 从本地 Codex 历史发现（限定 PDS 工作区 cwd，并包含 App Server / CLI / IDE 会话）；本地索引补充保存 Thread ID、显示名称、更新时间和 Project / Requirement 相对路径。聊天正文仍由 Codex App Server Thread 管理。
 - 旧版只保存最近 Thread ID 的状态文件继续兼容，首次读取时补入历史列表。
 - 历史会话切换时必须同时恢复其关联上下文；不能在当前 Project 上下文中直接打开其他项目的 Thread。
 - 新需求确认依赖 Agent 的对话流程指令，验收必须通过真实 Codex 对话验证，不能仅通过静态 Prompt 检查判断完成。
