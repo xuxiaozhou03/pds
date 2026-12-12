@@ -86,6 +86,7 @@ export default function AgentPanel() {
     fetch("/api/agent/status").then((response) => response.json()).then(async (result) => {
       if (!active) return;
       setConnected(Boolean(result.connected));
+      setError(result.error || "");
       setThreadId(result.threadId || null);
       setThreadName(result.threadName || "新对话");
       setActiveTurnId(result.activeTurnId || null);
