@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { ensureRequirementDraft, getRequirementSandbox, getRequirementWorkflow } from "./workflow";
+import { getRequirementSandbox, getRequirementWorkflow } from "./workflow";
 
 type RpcMessage = {
   id?: string | number;
@@ -594,7 +594,6 @@ router.post("/messages", async (c) => {
     const validProject = typeof body.projectPath === "string" && isSafeContextPath(body.projectPath) && body.projectPath.split("/").length === 2;
     const validRequirement = typeof body.requirementPath === "string" && validProject && isSafeContextPath(body.requirementPath, body.projectPath) && body.requirementPath.split("/").length === 4;
     if (body.requirementPath && !validRequirement) return c.json({ error: "Requirement 必须属于当前 Project" }, 400);
-    if (!body.requirementPath && validProject) await ensureRequirementDraft(thread.threadId, body.projectPath!);
     if (savedThreadName === "新对话") savedThreadName = text.replace(/\s+/g, " ").slice(0, 32) || "新对话";
     const knownThread = savedThreads.find((item) => item.threadId === thread.threadId);
     if (knownThread) { knownThread.name = savedThreadName; knownThread.updatedAt = new Date().toISOString(); savedThreads = [knownThread, ...savedThreads.filter((item) => item.threadId !== knownThread.threadId)]; }
