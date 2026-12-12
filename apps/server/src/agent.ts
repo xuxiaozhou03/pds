@@ -128,7 +128,7 @@ async function buildAgentMessage(text: string, projectPath?: string, requirement
     files.push(...await collectProjectFiles(validProject));
   }
   if (validRequirement) {
-    for (const name of ["requirement.md", "PRD.md", "prototype/index.html", "prototype/styles.css"]) {
+    for (const name of ["requirement.md", "PRD.md", "prototype/index.html", "prototype/styles.css", "prototype/script.js"]) {
       const content = await readContextFile(validRequirement + "/" + name, 18000);
       if (content) files.push("### " + validRequirement + "/" + name + "\n" + content);
     }
@@ -141,8 +141,11 @@ async function buildAgentMessage(text: string, projectPath?: string, requirement
     "PDS 已原生支持 Markdown 文档渲染和 HTML 原型隔离预览。你只负责分析需求并创建或修改工作区文件；完成写入后由 PDS 自动刷新和展示。",
     "严禁为了查看或验证原型而启动本地 Web 服务、开发服务器、预览服务器或后台进程；严禁运行 npm/pnpm/yarn/bun 的 dev、start、build、test、preview 等命令，严禁安装依赖或搭建临时展示环境。不要打开浏览器或尝试自行渲染页面。静态 HTML/CSS/JS 文件由 PDS 直接预览。",
     "除非用户明确要求修改 PDS 自身代码并明确要求验证，否则不要执行构建、测试或启动项目。不要为了完成普通产品需求而修改 package.json、增加依赖或创建运行脚本。",
-    "空工作区中用户要求创建项目时，根据用户输入创建 projects/<英文slug>/project.md，并在 requirements/<英文slug>/ 下创建 requirement.md；需要时创建 PRD.md 和 prototype/index.html，不要求用户先手动建目录。",
-    "已有 Project / Requirement 上下文时优先在当前目录维护，不要擅自新建另一个项目或需求。如果已有 Project 但没有 Requirement，且用户提出具体设计需求，应在该 Project 的 requirements/<英文slug>/ 下创建 Requirement。PRD 与原型可以独立创建和修改。",
+    "唯一目录规则：每个 Project 必须位于 projects/<project-id>/，Project 主文件为 projects/<project-id>/project.md；该目录必须包含 requirements/ 子目录。每个 Requirement 必须且只能位于 projects/<project-id>/requirements/<requirement-id>/ 下，基础文件为 requirement.md；PRD.md 和 prototype/index.html 按需求需要创建。禁止在工作区根目录创建 requirements/，禁止创建与 Project 平级的 Requirement。",
+    "创建新 Project 时，必须一次性创建 projects/<英文slug>/、projects/<英文slug>/project.md 和 projects/<英文slug>/requirements/。如果用户同时描述了具体产品需求，再在该 Project 的 requirements/<英文slug>/ 下创建 Requirement；如果用户只要求创建项目，不要虚构需求。",
+    "创建新 Requirement 时，必须先确认当前 Project 路径；只允许写入当前 Project 的 requirements/<英文slug>/。没有选中 Project 且工作区存在多个 Project 时，先询问用户归属，不得猜测。没有任何 Project 时，只有用户明确要求创建项目或需求所属项目可从输入中唯一确定，才先创建 Project。",
+    "已有 Project / Requirement 上下文时优先在当前目录维护，不要擅自新建另一个 Project 或需求。当前 Requirement 已存在时，修改其 requirement.md、PRD.md 或 prototype/；不要另建目录绕开现有产物。PRD 与原型可以独立创建和修改。",
+    "路径必须使用工作区相对路径，并严格遵循 projects/<project-id>/requirements/<requirement-id>/；写入前检查目标是否已存在，禁止覆盖无关文件。禁止把需求写到 projects/ 之外或工作区根目录 requirements/。"
     "原型资源使用 prototype/ 内相对路径，保证本地预览可加载。",
     "只遵循本轮实际提供的 MDSS 规则；如果没有提供 MDSS 内容，不要虚构设计令牌或组件。",
     "完成后列出实际写入的工作区相对路径和变更摘要。"

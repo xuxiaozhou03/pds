@@ -45,9 +45,52 @@ const mimeTypes: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 
+let workspaceInitialization: Promise<void> | null = null;
+
+// Legacy root-level requirements can only be migrated automatically when there
+// is exactly one Project. With multiple Projects, ownership is ambiguous, so
+// keep the data visible as unassigned instead of guessing.
 async function ensureWorkspace() {
-  await fs.mkdir(projectsRoot, { recursive: true });
-  await fs.mkdir(mdssRoot, { recursive: true });
+  if (workspaceInitialization) return workspaceInitialization;
+  workspaceInitialization = (async () => {
+    await fs.mkdir(projectsRoot, { recursive: true });
+    await fs.mkdir(mdssRoot, { recursive: true });
+
+    const projectEntries = await fs.readdir(projectsRoot, { withFileTypes: true });
+    const projectDirectories = projectEntries.filter((entry) => entry.isDirectory() && !entry.isSymbolicLink());
+    const legacyRoot = path.join(workspaceRoot, "requirements");
+    try {
+      const legacyEntries = await fs.readdir(legacyRoot, { withFileTypes: true });
+      if (projectDirectories.length === 1) {
+        const projectRoot = path.join(projectsRoot, projectDirectories[0].name);
+        const targetRoot = path.join(projectRoot, "requirements");
+        await fs.mkdir(targetRoot, { recursive: true });
+        for (const entry of legacyEntries) {
+          if (!entry.isDirectory() || entry.isSymbolicLink() || entry.name.startsWith(".")) continue;
+          const source = path.join(legacyRoot, entry.name);
+          const target = path.join(targetRoot, entry.name);
+          try {
+            await fs.lstat(target);
+            // Never overwrite an existing Requirement. Leave the legacy copy visible.
+            continue;
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+          }
+          await fs.rename(source, target);
+        }
+        const remaining = await fs.readdir(legacyRoot);
+        if (remaining.length === 0) await fs.rmdir(legacyRoot);
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  })();
+  try {
+    await workspaceInitialization;
+  } catch (error) {
+    workspaceInitialization = null;
+    throw error;
+  }
 }
 
 function resolveWorkspacePath(relativePath: string) {
@@ -154,12 +197,18 @@ app.get("/api/workspace", async (c) => {
 app.get("/api/workspace/tree", async (c) => {
   try {
     await ensureWorkspace();
-    const [projects, mdss] = await Promise.all([
+    const [projects, mdss, legacyRequirements] = await Promise.all([
       readTree(projectsRoot, "projects"),
       optionalTree(mdssRoot, "design-systems/mdss"),
+      optionalTree(path.join(workspaceRoot, "requirements"), "requirements"),
     ]);
     c.header("Cache-Control", "no-store");
-    return c.json({ rootPath: workspaceRoot, projects: projects.children ?? [], mdss });
+    return c.json({
+      rootPath: workspaceRoot,
+      projects: projects.children ?? [],
+      mdss,
+      legacyRequirements: legacyRequirements?.children?.length ? legacyRequirements : null,
+    });
   } catch (error) {
     return errorResponse(c, error);
   }
