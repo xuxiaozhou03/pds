@@ -3,7 +3,7 @@ import { Hono, type Context } from "hono";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import agentRouter from "./agent";
-import { confirmRequirementDraft, getRequirementDraft, getRequirementWorkflow, saveRequirementProposal, transitionRequirement } from "./workflow";
+import { beginRequirementExploration, confirmRequirementDraft, getRequirementDraft, getRequirementWorkflow, saveRequirementProposal, transitionRequirement } from "./workflow";
 
 type FileNode = {
   name: string;
@@ -241,6 +241,17 @@ app.post("/api/projects", async (c) => {
     await fs.writeFile(path.join(projectPath, "project.md"), content, "utf8");
     c.header("Cache-Control", "no-store");
     return c.json({ project: { name: id, path: `projects/${id}`, kind: "directory" }, projectPath: `projects/${id}` }, 201);
+  } catch (error) {
+    return errorResponse(c, error);
+  }
+});
+
+app.post("/api/requirements/exploration", async (c) => {
+  try {
+    const body = await c.req.json<{ threadId?: string; projectPath?: string }>();
+    if (!body.threadId || !body.projectPath) return c.json({ error: "缺少会话或 Project 信息" }, 400);
+    const draft = await beginRequirementExploration(body.threadId, body.projectPath);
+    return c.json({ draft });
   } catch (error) {
     return errorResponse(c, error);
   }
