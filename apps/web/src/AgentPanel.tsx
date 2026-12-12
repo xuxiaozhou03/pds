@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 
 type Message = { id: string; role: "user" | "assistant" | "activity"; text: string };
-type Session = { threadId: string; name: string; updatedAt: string };
+type Session = { threadId: string; name: string; updatedAt: string; projectPath?: string | null; requirementPath?: string | null };
 type Approval = { requestId: string | number; method: string; command?: string; reason?: string; host?: string; protocol?: string };
 
 type RuntimeInfo = {
@@ -20,9 +20,9 @@ function itemText(item: any): string {
   return value || (typeof item?.text === "string" ? item.text : "");
 }
 
-type AgentPanelProps = { projectPath: string | null; requirementPath: string | null; onFilesChanged: () => void };
+type AgentPanelProps = { projectPath: string | null; requirementPath: string | null; onFilesChanged: () => void; onContextChange: (projectPath: string | null, requirementPath: string | null) => void };
 
-export default function AgentPanel({ projectPath, requirementPath, onFilesChanged }: AgentPanelProps) {
+export default function AgentPanel({ projectPath, requirementPath, onFilesChanged, onContextChange }: AgentPanelProps) {
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState("");
@@ -39,6 +39,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
   const [sessions, setSessions] = useState<Session[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const contextKeyRef = useRef((projectPath ?? "") + "|" + (requirementPath ?? ""));
+  const restoringSessionRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const onFilesChangedRef = useRef(onFilesChanged);
 
@@ -119,6 +120,8 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
       if (!response.ok) throw new Error(result.error || "恢复会话失败");
       setThreadId(result.threadId);
       setThreadName(result.name || session.name);
+      restoringSessionRef.current = true;
+      onContextChange(result.projectPath ?? null, result.requirementPath ?? null);
       setMessages([]);
       await loadHistory(session.threadId);
       setHistoryOpen(false);
@@ -152,6 +155,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
     const nextKey = (projectPath ?? "") + "|" + (requirementPath ?? "");
     if (contextKeyRef.current === nextKey) return;
     contextKeyRef.current = nextKey;
+    if (restoringSessionRef.current) { restoringSessionRef.current = false; return; }
     if (connected && !sending) void newThread();
   }, [projectPath, requirementPath, connected, sending]);
 
@@ -194,7 +198,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
 
   async function newThread() {
     try {
-      const response = await fetch("/api/agent/threads", { method: "POST" });
+      const response = await fetch("/api/agent/threads", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ projectPath, requirementPath }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "创建会话失败");
       setThreadId(result.threadId); setThreadName(result.name || "新对话");
