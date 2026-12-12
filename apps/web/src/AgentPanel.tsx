@@ -111,7 +111,7 @@ export default function AgentPanel() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "连接 Codex 失败");
       setConnected(true); setThreadId(result.threadId || null); setThreadName(result.threadName || "新对话");
-      await loadHistory();
+      try { await loadHistory(); } catch (historyError) { setError(historyError instanceof Error ? historyError.message : "读取会话历史失败"); }
       setStatus(result.threadId ? "已恢复" : "就绪");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "连接 Codex 失败");
