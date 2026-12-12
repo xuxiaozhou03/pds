@@ -39,11 +39,12 @@ npm run dev
 
 也可以通过环境变量 `PDS_WORKSPACE` 指定其他绝对或相对路径。Project 与 Requirement 使用唯一目录规则：需求只能放在所属项目的 `projects/<project-id>/requirements/<requirement-id>/` 下，不允许在工作区根目录创建独立 `requirements/`。每个 Project 包含 `project.md` 和 `requirements/`；每个 Requirement 至少包含 `requirement.md`，并可包含 `PRD.md` 与 `prototype/index.html`。
 
-工作台左侧文件树读取磁盘实际目录。选择 Markdown 文件会安全渲染文档，选择 HTML 文件会在不授予 `allow-same-origin` 权限的 sandbox iframe 中预览。外部修改文件后，使用文件树刷新或内容刷新按钮重新读取。
+工作台左侧文件树读取磁盘实际目录。可以通过左侧「新建项目」入口手动创建 Project，填写项目名称和可选简介；PDS 自动创建 `project.md` 与 `requirements/`。选择 Markdown 文件会安全渲染文档，选择 HTML 文件会在不授予 `allow-same-origin` 权限的 sandbox iframe 中预览。外部修改文件后，使用文件树刷新或内容刷新按钮重新读取。
 
 Node 服务提供的工作区接口：
 
 - `GET /api/workspace`：初始化并返回工作区路径。
+- `POST /api/projects`：手动创建 Project，参数为 `name` 和可选 `description`。
 - `GET /api/workspace/tree`：读取 Project（含其 Requirement）文件树、MDSS 目录；无法安全判断归属的旧版根目录需求会作为未归属需求返回。
 - `GET /api/workspace/file?path=<relative-path>`：读取文本文件。
 - `GET /api/workspace/preview/<relative-path>`：为隔离的 HTML 预览提供页面和相对资源。
@@ -77,9 +78,7 @@ npm run dev
 
 打开工作台右侧 AI 助手，点击“连接 Codex”即可开始对话。PDS 会通过 stdio JSONL 管理 `codex app-server` 子进程，并通过 SSE 将 Agent 事件推送到浏览器。PDS 默认使用 Codex 当前配置的模型，不要求用户在 PDS 中再次填写 Provider 或 API Key。
 
-连接后，AI 助手会显示 Codex 当前识别到的模型服务商、服务域名、模型名称和 Codex 认证方式。**Codex 登录账户与模型服务商是两项独立信息**：例如，Codex 可能处于 ChatGPT 账号认证状态，但实际模型请求由已配置的第三方 Provider 处理。信息来自 Codex App Server 的当前配置，不会读取其他 ChatGPT 客户端的设置。点击“刷新服务信息”可重新查询。
-
-PDS 只展示服务域名，不展示或保存 API Key、Token 等凭据。若当前 Codex 版本不支持某项查询，界面会标记无法识别，不会推断服务来源。
+对话区只保留连接状态、会话、消息、审批和输入等核心内容。模型服务诊断不占据聊天空间。历史会话从 Codex App Server 的 `thread/list` 读取，并保存会话与 Project / Requirement 的关联；恢复历史会话时会同步恢复对应工作上下文。Project 或 Requirement 切换后会创建独立会话，避免不同工作内容的历史上下文相互污染。
 
 
 可选环境变量：
@@ -93,12 +92,14 @@ Agent API：
 - `GET /api/agent/status`：连接与当前会话状态。
 - `POST /api/agent/connect`：启动/连接 Codex App Server，并尝试恢复最近会话。
 - `GET /api/agent/info`：刷新并读取 Codex 当前认证、模型 Provider 和默认模型信息。
-- `POST /api/agent/threads`：新建对话。
+- `POST /api/agent/threads`：新建对话，可附带 `projectPath` 和 `requirementPath`。
+- `GET /api/agent/threads`：读取工作区内 Codex 历史会话列表。
+- `POST /api/agent/threads/:threadId/resume`：恢复指定历史会话及其关联上下文。
 - `GET /api/agent/history`：读取当前会话最近 30 轮历史。
 - `POST /api/agent/messages`：发送一条消息。
 - `POST /api/agent/interrupt`：中断当前执行轮次。
 - `POST /api/agent/approvals/:requestId`：响应当前已支持的审批请求。
 - `GET /api/agent/events`：SSE 事件流。
 
-DEV-04 中 Agent 每轮接收当前 Project、Requirement 与 MDSS 上下文，并严格按上述目录规则创建或修改文件。PDS 原生渲染 Markdown 与隔离预览 HTML；Agent 不启动预览服务或运行项目命令。
+DEV-04 中 Agent 每轮接收当前 Project、Requirement 与 MDSS 上下文，并严格按上述目录规则创建或修改文件。新需求采用「逐步探索和提问 → 整理需求概要 → 用户明确确认 → 写入产物」流程；确认前 Agent 只讨论，不创建或修改需求产物。已有需求的明确局部修改可以直接执行，影响目标、范围或核心规则的修改需要再次确认。PDS 原生渲染 Markdown 与隔离预览 HTML；Agent 不启动预览服务或运行项目命令。
 
