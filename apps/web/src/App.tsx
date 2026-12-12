@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
+import AgentPanel from "./AgentPanel";
 
 type FileNode = {
   name: string;
@@ -298,20 +299,7 @@ export default function App() {
           </div>
         </section>
 
-        <aside className="assistant-panel">
-          <div className="assistant-heading"><span className="assistant-mark">✳</span><div><strong>AI 助手</strong><p>Agent 连接将在 DEV-03 实现</p></div></div>
-          <div className="conversation-context">当前上下文：{selectedProject?.split("/")[1] ?? "尚未选择 Project"} · {selectedPath ?? "尚未选择文件"}</div>
-          <div className="conversation-empty">
-            <span className="assistant-mark large">✳</span>
-            <strong>从需求开始</strong>
-            <p>连接 Agent 后，你可以在这里讨论需求、探索方案，并让 AI 维护需求文档和原型。</p>
-          </div>
-          <div className="composer">
-            <textarea value={message} onChange={(event) => setMessage(event.target.value)} placeholder="DEV-03 将开放 AI 对话…" rows={3} disabled />
-            <div className="composer-footer"><span>当前需求 · Agent 尚未连接</span><button disabled={!message.trim()} onClick={submitMessage} aria-label="发送">↑</button></div>
-          </div>
-          <div className="assistant-footnote">文件保存在本地工作区 · 消息暂不发送给 Agent</div>
-        </aside>
+        <AgentPanel />
       </main>
     </div>
   );
