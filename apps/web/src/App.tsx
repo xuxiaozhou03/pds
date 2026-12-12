@@ -39,8 +39,8 @@ function findInitialFile(nodes: FileNode[]): FileNode | null {
   nodes.forEach(visit);
   return (
     files.find((file) => file.name.toLowerCase() === "prd.md") ??
-    files.find((file) => /\\.html?$/i.test(file.name)) ??
-    files.find((file) => /\\.md$/i.test(file.name)) ??
+    files.find((file) => file.name.toLowerCase().endsWith(".html") || file.name.toLowerCase().endsWith(".htm")) ??
+    files.find((file) => file.name.toLowerCase().endsWith(".md")) ??
     null
   );
 }
