@@ -386,7 +386,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
     if (threadName === "新对话") setThreadName(text.replace(/\s+/g, " ").slice(0, 32));
     setMessages((items) => [...items, { id: "user-" + Date.now(), role: "user", text }]);
     try {
-      if (draftPhase && projectPath && !requirementPath) {
+      if (draftPhase && threadId && projectPath && !requirementPath) {
         const explorationResponse = await fetch("/api/requirements/exploration", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
