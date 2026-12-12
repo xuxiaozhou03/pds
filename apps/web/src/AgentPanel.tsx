@@ -160,7 +160,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
       setDraftPhase(null);
       proposalKeyRef.current = "";
       onFilesChangedRef.current();
-      onContextChange(projectPath, result.requirementPath);
+      onContextChange(result.projectPath ?? projectPath, result.requirementPath);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "确认需求失败");
     } finally {
