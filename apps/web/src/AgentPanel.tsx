@@ -92,7 +92,8 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
 
   useEffect(() => {
     if (sending || !threadId || !projectPath || requirementPath) return;
-    const lastAssistant = [...messages].reverse().find((item) => item.role === "assistant");
+    const lastUserIndex = messages.map((item) => item.role).lastIndexOf("user");
+    const lastAssistant = messages.slice(lastUserIndex + 1).reverse().find((item) => item.role === "assistant");
     if (!lastAssistant) return;
     const next = parseRequirementProposal(lastAssistant.text);
     if (!next) return;
@@ -232,6 +233,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
       restoringSessionRef.current = (result.projectPath ?? null) !== projectPath || (result.requirementPath ?? null) !== requirementPath;
       onContextChange(result.projectPath ?? null, result.requirementPath ?? null);
       setMessages([]);
+      setProposal(null); proposalKeyRef.current = "";
       await loadHistory(session.threadId);
       await loadProposal(session.threadId);
       setHistoryOpen(false);
