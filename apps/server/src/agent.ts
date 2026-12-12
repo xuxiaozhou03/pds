@@ -164,14 +164,12 @@ async function buildAgentMessage(text: string, projectPath?: string, requirement
   } else if (!validRequirement) {
     workflowGuidance = [
       "",
-      "当前没有选中已确认的 Requirement，处于需求探索阶段。PDS 会以 read-only 沙箱执行本轮任务，任何文件写入都会被系统级沙箱阻止。",
-      "当你认为信息已经足够时，先用自然语言展示需求概要，然后在回复末尾附加且只附加一个 \`pds-requirement-proposal\` JSON 代码块，字段必须为 title、goal、targetUsers、problem、scenarios、features、rules、exclusions、openQuestions；其中列表字段必须是字符串数组。",
-      "代码块格式示例：",
-      "\`\`\`pds-requirement-proposal",
-      "{\"title\":\"用户管理\",\"goal\":\"管理后台用户\",\"targetUsers\":[\"系统管理员\"],\"problem\":\"缺少统一用户管理入口\",\"scenarios\":[\"查询用户\"],\"features\":[\"创建用户\",\"编辑用户\"],\"rules\":[\"禁用用户不能登录\"],\"exclusions\":[],\"openQuestions\":[]}",
-      "\`\`\`",
+      "当前已选择 Project，但没有选择 Requirement。先判断用户本轮是在普通讨论，还是明确提出一个新的产品需求/功能设计工作。",
+      "如果用户只是在询问、解释、比较方案或头脑风暴，正常回答即可；不要创建需求草稿，不要输出任何 PDS 工作流标记。",
+      "如果用户确实提出新需求，进入需求探索：先复述理解、识别未知信息并提出少量具体问题。首次进入探索时，在回复末尾附加 pds-requirement-exploration 代码块，内容为 {\\"active\\":true}，用于让 PDS 记录探索阶段。",
+      "需求探索阶段由 PDS 使用 read-only 沙箱执行，任何文件写入都会被系统级沙箱阻止。信息足够后，先展示需求概要，再附加且只附加一个 pds-requirement-proposal JSON 代码块，字段必须为 title、goal、targetUsers、problem、scenarios、features、rules、exclusions、openQuestions；列表字段必须是字符串数组。",
       "只有用户在 PDS 界面点击「确认需求并创建」后，PDS 才会创建 Requirement 目录和 requirement.md。用户在对话中说‘确认’不构成写入授权；继续通过对话澄清时，应更新概要。"
-    ].join("\n");
+    ].join("\\n");
   } else {
     const workflow = await getRequirementWorkflow(validRequirement, workspaceRoot).catch(() => null);
     workflowGuidance = workflow
