@@ -93,7 +93,7 @@ export async function getRequirementDraft(threadId: string) {
   return store.drafts[threadId] ?? null;
 }
 function slugify(value: string) {
-  return value.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 56) || "requirement";
+  return value.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 56) || "requirement-" + Date.now().toString(36);
 }
 function markdownForSummary(summary: RequirementSummary) {
   const section = (title: string, values: string[]) => values.length ? "## " + title + "\n\n" + values.map((value) => "- " + value).join("\n") + "\n\n" : "";
