@@ -505,8 +505,8 @@ router.post("/threads", async (c) => {
 router.get("/threads", async (c) => {
   try {
     await loadState();
-    await connect();
     try {
+      await connect();
       const result = await rpc("thread/list", { limit: 100, sortKey: "updated_at", sortDirection: "desc", cwd: workspaceRoot, sourceKinds: ["appServer", "cli", "vscode"] });
       const discovered = Array.isArray(result.data) ? result.data : [];
       const listed = discovered.map((thread: Record<string, any>) => {
