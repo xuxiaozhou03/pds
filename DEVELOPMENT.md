@@ -313,7 +313,7 @@ DEV-03 实施约定：
 需求：
 - 每轮消息将当前选择的 Project、Requirement、本地资料和 MDSS Markdown 规范注入 Agent 上下文；上下文来自本地文件，不复制为第二份数据。
 - Project 由用户通过 PDS 工作台手动创建；选中 Project 后，Agent 负责探索新 Requirement，用户确认后由 PDS 服务端创建 Requirement 目录和基础文件。
-- Agent 创建 Project 必须同时创建 project.md 与 requirements/；创建 Requirement 必须严格位于当前 Project 的 requirements/ 下。
+- PDS 创建 Project 时必须同时创建 project.md 与 requirements/；创建 Requirement 必须严格位于当前 Project 的 requirements/ 下。
 - 禁止在工作区根目录创建 requirements/，禁止创建脱离 Project 的 Requirement；无法唯一确定所属 Project 时先询问，不得猜测。
 - 已有根目录 requirements/ 的旧数据由服务端初始化逻辑迁移；仅有一个 Project 时自动迁移，多 Project 时保留为未归属数据并在文件树显示。
 - 用户确认需求后，PDS 创建初始 `requirement.md`；Agent 在工作流允许的阶段内创建或修改 `PRD.md`、`prototype/index.html` 等设计产物。
