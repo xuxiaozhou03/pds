@@ -135,12 +135,12 @@ async function connect() {
   if (connecting) return connecting;
   connecting = (async () => {
     await loadState();
-    const childProcess = spawn(childProcess.env.CODEX_BIN ?? "codex", ["app-server", "--listen", "stdio://"], {
+    const childProcess = spawn(process.env.CODEX_BIN ?? "codex", ["app-server", "--listen", "stdio://"], {
       cwd: workspaceRoot,
       stdio: ["pipe", "pipe", "pipe"],
       env: process.env,
     });
-    child = process;
+    child = childProcess;
     lastError = null;
     outputBuffer = "";
     const lines = createInterface({ input: childProcess.stdout });
