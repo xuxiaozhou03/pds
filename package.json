@@ -9,7 +9,7 @@
     "dev:web": "vite apps/web --config apps/web/vite.config.ts",
     "build": "tsc -p apps/server/tsconfig.json && tsc -p apps/web/tsconfig.json && vite build apps/web --config apps/web/vite.config.ts",
     "typecheck": "tsc -p apps/server/tsconfig.json && tsc -p apps/web/tsconfig.json",
-    "test": "tsx --test apps/server/src/workflow.test.ts"
+    "test": "tsx --test apps/server/src/*.test.ts"
   },
   "dependencies": {
     "@hono/node-server": "^1.19.0",
