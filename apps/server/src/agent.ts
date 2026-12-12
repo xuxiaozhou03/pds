@@ -122,6 +122,7 @@ function stopProcess(reason: string) {
   initialized = false;
   child = null;
   activeTurnId = null;
+  approvals.clear();
   lastError = reason;
   for (const [id, request] of pending) {
     request.reject(new Error(reason));
