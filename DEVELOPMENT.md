@@ -312,6 +312,7 @@ DEV-03 实施约定：
 - 每轮消息将当前选择的 Project、Requirement、本地资料和 MDSS Markdown 规范注入 Agent 上下文；上下文来自本地文件，不复制为第二份数据。
 - 空工作区允许用户直接描述项目，由 Agent 创建 Project / Requirement 目录和基础文件，不要求先手动建项目。
 - Agent 可独立创建或修改 `requirement.md`、`PRD.md`、`prototype/index.html` 等产物。
+- Markdown 与 HTML 原型由 PDS 自身读取、渲染和预览；Agent 只维护文件，不启动本地服务、不运行预览/构建/测试命令、不安装依赖或搭建临时展示环境。
 - Agent 完成 Turn 后，PDS 重新读取文件树和当前预览；本阶段先使用 Turn 完成事件触发刷新，不引入独立文件监听服务。
 - Agent 继续使用 Codex App Server、现有 Thread 和审批机制；PDS 不实现 Agent Runtime。
 
