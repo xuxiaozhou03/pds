@@ -503,8 +503,34 @@ router.post("/threads", async (c) => {
 });
 
 router.get("/threads", async (c) => {
-  await loadState();
-  return c.json({ threads: savedThreads });
+  try {
+    await loadState();
+    await connect();
+    try {
+      const result = await rpc("thread/list", { limit: 100, sortKey: "updated_at", sortDirection: "desc", cwd: workspaceRoot, sourceKinds: ["appServer", "cli", "vscode"] });
+      const discovered = Array.isArray(result.data) ? result.data : [];
+      const listed = discovered.map((thread: Record<string, any>) => {
+        const threadId = String(thread.id ?? "");
+        const known = savedThreads.find((item) => item.threadId === threadId);
+        const timestamp = typeof thread.updatedAt === "number" ? thread.updatedAt : typeof thread.createdAt === "number" ? thread.createdAt : 0;
+        return {
+          threadId,
+          name: String(thread.name || known?.name || thread.preview || "新对话"),
+          updatedAt: timestamp ? new Date(timestamp * 1000).toISOString() : known?.updatedAt ?? new Date().toISOString(),
+          projectPath: known?.projectPath ?? null,
+          requirementPath: known?.requirementPath ?? null,
+        };
+      }).filter((thread: { threadId: string }) => Boolean(thread.threadId));
+      const discoveredIds = new Set(listed.map((thread: { threadId: string }) => thread.threadId));
+      savedThreads = [...listed, ...savedThreads.filter((thread) => !discoveredIds.has(thread.threadId))].slice(0, 100);
+      await saveState();
+    } catch (error) {
+      emit("agent/log", { level: "warn", message: "Unable to list Codex threads; using saved PDS session index: " + (error instanceof Error ? error.message : String(error)) });
+    }
+    return c.json({ threads: savedThreads });
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : String(error) }, 503);
+  }
 });
 
 router.post("/threads/:threadId/resume", async (c) => {
