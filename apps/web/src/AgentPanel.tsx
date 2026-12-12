@@ -36,6 +36,9 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
   const [runtimeInfo, setRuntimeInfo] = useState<RuntimeInfo | null>(null);
   const [refreshingInfo, setRefreshingInfo] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const onFilesChangedRef = useRef(onFilesChanged);
+
+  useEffect(() => { onFilesChangedRef.current = onFilesChanged; }, [onFilesChanged]);
 
   function activity(text: string) {
     setMessages((items) => [...items, { id: "activity-" + Date.now() + "-" + items.length, role: "activity", text }]);
@@ -58,7 +61,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
       setActiveTurnId(null); setSending(false);
       const result = data.turn?.status || "completed";
       setStatus(result === "completed" ? "已完成" : result === "interrupted" ? "已中断" : "执行失败");
-      if (result === "completed") onFilesChanged();
+      if (result === "completed") onFilesChangedRef.current();
     } else if (event.type === "item/agentMessage/delta") {
       const delta = String(data.delta || "");
       if (delta) setMessages((items) => {
