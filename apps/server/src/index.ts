@@ -1,5 +1,5 @@
 import { serve } from "@hono/node-server";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
@@ -127,7 +127,7 @@ async function optionalTree(absolutePath: string, relativePath: string) {
   }
 }
 
-function errorResponse(c: Parameters<Parameters<typeof app.get>[1]>[0], error: unknown) {
+function errorResponse(c: Context, error: unknown) {
   const message = error instanceof Error ? error.message : "Workspace operation failed";
   const status = message === "File not found" ? 404 : message.includes("larger than") ? 413 : 400;
   return c.json({ error: message }, status);
