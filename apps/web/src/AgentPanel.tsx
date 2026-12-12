@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 
 type Message = { id: string; role: "user" | "assistant" | "activity"; text: string };
+type Session = { threadId: string; name: string; updatedAt: string };
 type Approval = { requestId: string | number; method: string; command?: string; reason?: string; host?: string; protocol?: string };
 
 type RuntimeInfo = {
@@ -35,6 +36,9 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
   const [activeTurnId, setActiveTurnId] = useState<string | null>(null);
   const [runtimeInfo, setRuntimeInfo] = useState<RuntimeInfo | null>(null);
   const [refreshingInfo, setRefreshingInfo] = useState(false);
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const contextKeyRef = useRef((projectPath ?? "") + "|" + (requirementPath ?? ""));
   const scrollRef = useRef<HTMLDivElement>(null);
   const onFilesChangedRef = useRef(onFilesChanged);
 
@@ -84,8 +88,8 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
     }
   }
 
-  async function loadHistory() {
-    const response = await fetch("/api/agent/history");
+  async function loadHistory(targetThreadId?: string) {
+    const response = await fetch("/api/agent/history" + (targetThreadId ? "?threadId=" + encodeURIComponent(targetThreadId) : ""));
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "读取会话历史失败");
     const restored: Message[] = [];
@@ -100,6 +104,29 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
     setMessages(restored);
   }
 
+  async function loadSessions() {
+    const response = await fetch("/api/agent/threads");
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "读取历史会话失败");
+    setSessions(result.threads || []);
+  }
+
+  async function openSession(session: Session) {
+    if (sending) return;
+    try {
+      const response = await fetch("/api/agent/threads/" + encodeURIComponent(session.threadId) + "/resume", { method: "POST" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "恢复会话失败");
+      setThreadId(result.threadId);
+      setThreadName(result.name || session.name);
+      setMessages([]);
+      await loadHistory(session.threadId);
+      setHistoryOpen(false);
+      setStatus("已恢复");
+      setError("");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "恢复会话失败"); }
+  }
+
   useEffect(() => {
     let active = true;
     fetch("/api/agent/status").then((response) => response.json()).then(async (result) => {
@@ -112,7 +139,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
       setSending(Boolean(result.activeTurnId));
       setStatus(result.activeTurnId ? "运行中" : result.threadId ? "已恢复" : "未开始");
       setRuntimeInfo(result.runtimeInfo || null);
-      if (result.connected) await loadHistory();
+      if (result.connected) { await loadHistory(); await loadSessions(); }
     }).catch(() => undefined);
     const events = new EventSource("/api/agent/events");
     events.addEventListener("agent", (event) => {
@@ -120,6 +147,13 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
     });
     return () => { active = false; events.close(); };
   }, []);
+
+  useEffect(() => {
+    const nextKey = (projectPath ?? "") + "|" + (requirementPath ?? "");
+    if (contextKeyRef.current === nextKey) return;
+    contextKeyRef.current = nextKey;
+    if (connected && !sending) void newThread();
+  }, [projectPath, requirementPath, connected, sending]);
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
@@ -133,7 +167,9 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
       if (!response.ok) throw new Error(result.error || "连接 Codex 失败");
       setConnected(true); setThreadId(result.threadId || null); setThreadName(result.threadName || "新对话");
       setRuntimeInfo(result.runtimeInfo || null);
-      try { await loadHistory(); } catch (historyError) { setError(historyError instanceof Error ? historyError.message : "读取会话历史失败"); }
+      try { await loadSessions(); } catch { /* history list can be retried */ }
+      if (projectPath || requirementPath) await newThread();
+      else { try { await loadHistory(); } catch (historyError) { setError(historyError instanceof Error ? historyError.message : "读取会话历史失败"); } }
       setStatus(result.threadId ? "已恢复" : "就绪");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "连接 Codex 失败");
@@ -163,6 +199,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
       if (!response.ok) throw new Error(result.error || "创建会话失败");
       setThreadId(result.threadId); setThreadName(result.name || "新对话");
       setMessages([]); setApproval(null); setActiveTurnId(null); setStatus("就绪"); setError("");
+      void loadSessions();
     } catch (reason) { setError(reason instanceof Error ? reason.message : "创建会话失败"); }
   }
 
@@ -210,55 +247,23 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
       <div className="assistant-heading">
         <span className="assistant-mark">✳</span>
         <div><strong>AI 助手</strong><p>Codex App Server</p></div>
-        <div className="agent-head-actions"><button className="agent-small-button" onClick={newThread} disabled={!connected}>＋ 新对话</button></div>
-      </div>
-      <div className="agent-context-strip">
-        <div><span>Project</span><strong>{projectPath ? projectPath.split("/").pop() : "未选择"}</strong></div>
-        <div><span>Requirement</span><strong>{requirementPath ? requirementPath.split("/").pop() : "未选择"}</strong></div>
-        <div><span>Design System</span><strong>MDSS（工作区）</strong></div>
+        <div className="agent-head-actions"><button className="agent-small-button" onClick={() => { setHistoryOpen((value) => !value); void loadSessions(); }}>历史</button><button className="agent-small-button" onClick={newThread} disabled={!connected || sending}>＋ 新对话</button></div>
       </div>
       <div className="agent-status-line">
         <span className={connected ? "agent-dot connected" : "agent-dot"} />
         <span>{connected ? "Codex 已连接" : connecting ? "正在连接…" : "Codex 尚未连接"}</span>
         <span className="agent-status-spacer" /><span>{status}</span>
         {!connected && <button className="agent-connect" onClick={connectAgent} disabled={connecting}>{connecting ? "连接中…" : "连接 Codex"}</button>}
-        {connected && <button className="agent-connect" onClick={refreshRuntimeInfo} disabled={refreshingInfo}>{refreshingInfo ? "刷新中…" : "刷新服务信息"}</button>}
+        
       </div>
-
-      {connected && (
-        <div className="agent-runtime-card">
-          <div className="agent-runtime-title">
-            <strong>当前模型服务</strong>
-            <span>{runtimeInfo ? new Date(runtimeInfo.checkedAt).toLocaleTimeString() : "读取中"}</span>
-          </div>
-          {runtimeInfo ? (
-            <>
-              <div className="agent-runtime-row">
-                <span>服务商</span>
-                <strong>{runtimeInfo.provider.name}</strong>
-              </div>
-              {runtimeInfo.provider.host && (
-                <div className="agent-runtime-row">
-                  <span>服务地址</span>
-                  <code>{runtimeInfo.provider.host}</code>
-                </div>
-              )}
-              <div className="agent-runtime-row">
-                <span>模型</span>
-                <strong>{runtimeInfo.model.name || "未能识别"}</strong>
-              </div>
-              <div className="agent-runtime-row">
-                <span>Codex 认证</span>
-                <strong>{runtimeInfo.authentication.label}{runtimeInfo.authentication.planType ? " · " + runtimeInfo.authentication.planType : ""}</strong>
-              </div>
-              {runtimeInfo.warnings.length > 0 && (
-                <p className="agent-runtime-warning">{runtimeInfo.warnings.join("；")}</p>
-              )}
-            </>
-          ) : (
-            <p className="agent-runtime-muted">正在读取 Codex 当前配置…</p>
-          )}
-          <p className="agent-runtime-note">认证账户与模型服务可能不同。此处读取的是当前 Codex App Server 配置，不是 ChatGPT 客户端配置。</p>
+      {historyOpen && (
+        <div className="agent-history">
+          <div className="agent-history-heading"><strong>历史对话</strong><button onClick={() => setHistoryOpen(false)}>关闭</button></div>
+          {sessions.length ? sessions.map((session) => (
+            <button className={session.threadId === threadId ? "agent-history-item active" : "agent-history-item"} key={session.threadId} onClick={() => void openSession(session)}>
+              <strong>{session.name || "新对话"}</strong><span>{new Date(session.updatedAt).toLocaleString()}</span>
+            </button>
+          )) : <p className="agent-history-empty">暂无历史会话</p>}
         </div>
       )}
 
@@ -291,7 +296,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
       </div>
       <div className="agent-composer-wrap">
         <div className="agent-composer">
-          <textarea value={input} onChange={(event) => setInput(event.target.value)} placeholder={connected ? "输入消息，与 Codex 开始对话…" : "请先连接 Codex App Server"} rows={3} disabled={!connected || sending} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} />
+          <textarea value={input} onChange={(event) => setInput(event.target.value)} placeholder={connected ? "输入消息，与 Codex 开始对话…" : "请先连接 Codex App Server"} rows={2} maxLength={20000} disabled={!connected || sending} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} />
           <div className="agent-composer-footer">
             <span>Enter 发送 · Shift + Enter 换行</span>
             {sending ? <button className="agent-stop" onClick={interrupt} title="中断当前任务">■</button> : <button onClick={sendMessage} disabled={!connected || !input.trim()} aria-label="发送">↑</button>}
