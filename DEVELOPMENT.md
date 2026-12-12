@@ -309,15 +309,24 @@ DEV-03 实施约定：
 ### DEV-04：端到端需求产物闭环
 
 需求：
-- 将当前 Project、Requirement、本地资料和 MDSS 上下文交给 Agent。
-- Agent 创建或修改需求文档与 HTML 原型。
-- PDS 发现文件变化并刷新对应预览。
+- 每轮消息将当前选择的 Project、Requirement、本地资料和 MDSS Markdown 规范注入 Agent 上下文；上下文来自本地文件，不复制为第二份数据。
+- 空工作区允许用户直接描述项目，由 Agent 创建 Project / Requirement 目录和基础文件，不要求先手动建项目。
+- Agent 可独立创建或修改 `requirement.md`、`PRD.md`、`prototype/index.html` 等产物。
+- Agent 完成 Turn 后，PDS 重新读取文件树和当前预览；本阶段先使用 Turn 完成事件触发刷新，不引入独立文件监听服务。
+- Agent 继续使用 Codex App Server、现有 Thread 和审批机制；PDS 不实现 Agent Runtime。
+
+实施约定：
+- 前端从当前选中文件路径推导 Project（`projects/<project-id>`）和 Requirement（`projects/<project-id>/requirements/<requirement-id>`），每轮发送给服务端。
+- 服务端只接受符合工作区目录约定的相对路径，读取 `project.md`、`requirement.md`、`PRD.md` 和当前原型文件；拒绝隐藏路径、路径穿越和符号链接。
+- MDSS 从 `design-systems/mdss` 中挑选有限数量的 Markdown 规则文件注入上下文，并限制单文件大小与数量；目录为空时明确告知 Agent 不要臆造设计规范。
+- 没有选中 Project / Requirement 时，Agent 根据用户消息判断是否创建；已有上下文时优先在当前目录内修改。
+- Codex 的工作目录与沙箱仍限制在 PDS 工作区，所有文件操作继续遵循 Codex 审批策略。
 
 验收：
-- Agent 生成真实的本地 PRD Markdown 文件。
-- Agent 生成真实的本地 HTML 原型文件。
-- PDS 能展示两类产物。
-- 用户通过后续对话要求修改，文件和预览均更新。
+- 空工作区中，用户描述项目后，Agent 能创建符合目录约定的 Project、Requirement 和真实文件。
+- 选择已有 Requirement 后，Agent 能读取其上下文并修改指定 PRD 或原型。
+- Agent 完成 Turn 后，文件树自动更新；新增 PRD / 原型可直接预览。
+- 后续对话可基于同一上下文继续修改文件。
 - 重启后文件仍然存在，Thread 可恢复。
 
 任务顺序可根据仓库探索结果调整；若某任务依赖或上下文不完整，应先探索并记录结论，再进入实现。
