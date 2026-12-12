@@ -353,7 +353,7 @@ export default function App() {
           </div>
         </section>
 
-        <AgentPanel projectPath={selectedProject} requirementPath={requirementRoot} onFilesChanged={refreshWorkspace} onContextChange={(projectPath, requirementPath) => setSelectedContextPath(requirementPath ?? projectPath ?? "")} />
+        <AgentPanel projectPath={selectedProject} requirementPath={requirementRoot} onFilesChanged={refreshWorkspace} onContextChange={(projectPath, requirementPath) => { setSelectedContextPath(requirementPath ?? projectPath ?? ""); if (requirementPath) setSelectedPath(requirementPath + "/requirement.md"); }} />
       </main>
     </div>
   );
