@@ -91,7 +91,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
   }, [requirementPath]);
 
   useEffect(() => {
-    if (sending || !threadId || !projectPath || requirementPath) return;
+    if (sending || restoringSessionRef.current || !threadId || !projectPath || requirementPath) return;
     const lastUserIndex = messages.map((item) => item.role).lastIndexOf("user");
     const lastAssistant = messages.slice(lastUserIndex + 1).reverse().find((item) => item.role === "assistant");
     if (!lastAssistant) return;
