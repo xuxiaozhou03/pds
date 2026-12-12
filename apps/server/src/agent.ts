@@ -159,7 +159,9 @@ async function buildAgentMessage(text: string, projectPath?: string, requirement
     "完成后列出实际写入的工作区相对路径和变更摘要。"
   ].join("\n");
   let workflowGuidance = "";
-  if (!validRequirement) {
+  if (!validProject) {
+    workflowGuidance = "\\n\\n当前没有选中的 Project。请先询问用户选择或创建 Project；不要生成需求提案标记，也不要创建或修改任何文件。";
+  } else if (!validRequirement) {
     workflowGuidance = [
       "",
       "当前没有选中已确认的 Requirement，处于需求探索阶段。PDS 会以 read-only 沙箱执行本轮任务，任何文件写入都会被系统级沙箱阻止。",
