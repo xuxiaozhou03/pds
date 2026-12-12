@@ -295,6 +295,22 @@ router.post("/approvals/:requestId", async (c) => {
   }
 });
 
+router.get("/history", async (c) => {
+  try {
+    await connect();
+    if (!savedThreadId) return c.json({ threadId: null, turns: [] });
+    const result = await rpc("thread/turns/list", {
+      threadId: savedThreadId,
+      limit: 30,
+      sortDirection: "asc",
+      itemsView: "full",
+    });
+    return c.json({ threadId: savedThreadId, turns: result.data ?? [] });
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : String(error) }, 503);
+  }
+});
+
 router.get("/events", (c) => {
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
