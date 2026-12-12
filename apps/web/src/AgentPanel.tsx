@@ -208,7 +208,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
       for (const item of turn.items || []) {
         const text = itemText(item);
         if (text && (item.type === "userMessage" || item.type === "agentMessage")) {
-          restored.push({ id: String(item.id || restored.length), role: item.type === "userMessage" ? "user" : "assistant", text });
+          restored.push({ id: String(item.id || restored.length), role: item.type === "userMessage" ? "user" : "assistant", text: hideProposalBlock(text) });
         }
       }
     }
