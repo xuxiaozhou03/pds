@@ -86,6 +86,7 @@ export function resolveDomainTask(message: string): AgentTaskDefinition | null {
   const hasModify = /修改|调整|更新|优化|完善|补充|修订/.test(text);
   const hasGenerate = /生成|创建|编写|产出|制作|输出/.test(text);
 
+  if (hasPrd && hasPrototype) return null;
   if (hasReview && /(需求|PRD|原型|设计|当前)/i.test(text)) return agentTaskDefinitions["requirement.review"];
   if (hasModify && hasPrd) return agentTaskDefinitions["requirement.modify_prd"];
   if (hasModify && hasPrototype) return agentTaskDefinitions["requirement.modify_prototype"];
