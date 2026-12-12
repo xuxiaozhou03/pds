@@ -52,10 +52,13 @@ test("workflow transitions control the active Requirement write scope", async ()
 
   const readOnly = await workflow.getRequirementSandbox(undefined, workspaceRoot);
   assert.equal(readOnly.type, "readOnly");
+  if (readOnly.type !== "readOnly") throw new Error("Expected a read-only sandbox");
+  assert.equal(readOnly.networkAccess, false);
   const writable = await workflow.getRequirementSandbox(requirementPath, workspaceRoot);
   assert.equal(writable.type, "workspaceWrite");
   if (writable.type !== "workspaceWrite") throw new Error("Expected a writable Requirement sandbox");
   assert.deepEqual(writable.writableRoots, [path.join(workspaceRoot, requirementPath)]);
+  assert.equal(writable.networkAccess, false);
 
   assert.equal((await workflow.transitionRequirement(requirementPath, "review", workspaceRoot)).phase, "review");
   assert.equal((await workflow.transitionRequirement(requirementPath, "completed", workspaceRoot)).phase, "completed");
