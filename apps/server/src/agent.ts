@@ -179,7 +179,7 @@ async function buildAgentMessage(text: string, projectPath?: string, requirement
       : "\n\n当前 Requirement 工作流状态无法读取，本轮按只读方式处理。";
   }
   const contextText = files.join("\n\n").slice(0, 48_000);
-  return instructions + workflowGuidance + (task ? "\n\n## PDS 领域任务\n任务 ID：" + task.id + "\n任务名称：" + task.label + "\n" + task.instruction : "") + (contextText ? "\n\n## 当前项目与 MDSS 文件内容\n" + contextText : "\n\n当前没有可读取的项目或 MDSS 文件内容。") + "\n\n## 用户本轮消息\n" + text;
+  return instructions + workflowGuidance + (task ? "\n\n## PDS 领域任务\n任务 ID：" + task.id + "\n任务名称：" + task.label + "\n" + task.instruction : validRequirement ? "\n\n本轮未识别为明确的领域执行任务，因此按普通讨论处理，PDS 已将本轮设为只读。若用户希望修改产物，请先澄清要生成或修改 PRD、原型中的哪一项，不得尝试写入文件。" : "") + (contextText ? "\n\n## 当前项目与 MDSS 文件内容\n" + contextText : "\n\n当前没有可读取的项目或 MDSS 文件内容。") + "\n\n## 用户本轮消息\n" + text;
 }
 
 function emit(type: string, data: unknown) {
@@ -288,6 +288,11 @@ function stopProcess(reason: string) {
   initialized = false;
   child = null;
   activeTurnId = null;
+  if (activeTaskId) {
+    const taskId = activeTaskId;
+    activeTaskId = null;
+    void updateAgentTask(taskId, "failed", reason).then((task) => { if (task) emit("task/updated", task); }).catch(() => undefined);
+  }
   approvals.clear();
   lastError = reason;
   for (const [id, request] of pending) {
@@ -623,9 +628,9 @@ router.post("/messages", async (c) => {
     }
     const agentMessage = await buildAgentMessage(text, body.projectPath, body.requirementPath, taskDefinition ?? undefined);
     const baseSandbox = await getRequirementSandbox(body.requirementPath, workspaceRoot);
-    const sandboxPolicy = taskDefinition?.access === "read"
-      ? { type: "readOnly" as const, networkAccess: false as const }
-      : baseSandbox;
+    const sandboxPolicy = taskDefinition?.access === "write"
+      ? baseSandbox
+      : { type: "readOnly" as const, networkAccess: false as const };
     if (taskDefinition && validProject && validRequirement) {
       const task = await createAgentTask({
         taskId: taskDefinition.id,
