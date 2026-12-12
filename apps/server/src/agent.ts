@@ -50,7 +50,7 @@ let lastError: string | null = null;
 let outputBuffer = "";
 let savedThreadId: string | null = null;
 let savedThreadName = "新对话";
-let savedThreads: { threadId: string; name: string; updatedAt: string }[] = [];
+let savedThreads: { threadId: string; name: string; updatedAt: string; projectPath?: string | null; requirementPath?: string | null }[] = [];
 let runtimeInfo: RuntimeInfo | null = null;
 
 function isSafeContextPath(value: unknown, projectPath?: string): value is string {
@@ -435,7 +435,7 @@ async function connect() {
   return connecting;
 }
 
-async function createThread() {
+async function createThread(context: { projectPath?: string | null; requirementPath?: string | null } = {}) {
   await connect();
   const result = await rpc("thread/start", {
     cwd: workspaceRoot,
@@ -446,7 +446,7 @@ async function createThread() {
   savedThreadId = result.thread.id as string;
   savedThreadName = (result.thread.name as string | undefined) ?? "新对话";
   activeTurnId = null;
-  savedThreads = [{ threadId: savedThreadId, name: savedThreadName, updatedAt: new Date().toISOString() }, ...savedThreads.filter((thread) => thread.threadId !== savedThreadId)].slice(0, 100);
+  savedThreads = [{ threadId: savedThreadId, name: savedThreadName, updatedAt: new Date().toISOString(), projectPath: context.projectPath ?? null, requirementPath: context.requirementPath ?? null }, ...savedThreads.filter((thread) => thread.threadId !== savedThreadId)].slice(0, 100);
   await saveState();
   emit("thread/started", { threadId: savedThreadId, name: savedThreadName });
   return { threadId: savedThreadId, name: savedThreadName };
@@ -493,7 +493,8 @@ router.get("/info", async (c) => {
 
 router.post("/threads", async (c) => {
   try {
-    return c.json(await createThread());
+    const body = await c.req.json<{ projectPath?: string | null; requirementPath?: string | null }>().catch(() => ({}));
+    return c.json(await createThread(body));
   } catch (error) {
     return c.json({ error: error instanceof Error ? error.message : String(error) }, 503);
   }
@@ -517,7 +518,7 @@ router.post("/threads/:threadId/resume", async (c) => {
     known.updatedAt = new Date().toISOString();
     await saveState();
     emit("thread/resumed", { threadId: savedThreadId, name: savedThreadName });
-    return c.json({ threadId: savedThreadId, name: savedThreadName });
+    return c.json({ threadId: savedThreadId, name: savedThreadName, projectPath: known.projectPath ?? null, requirementPath: known.requirementPath ?? null });
   } catch (error) {
     return c.json({ error: error instanceof Error ? error.message : String(error) }, 503);
   }
