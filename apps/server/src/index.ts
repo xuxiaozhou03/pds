@@ -234,7 +234,7 @@ app.post("/api/projects", async (c) => {
       throw error;
     }
     await fs.mkdir(path.join(projectPath, "requirements"), { recursive: true });
-    const content = [`# ${name}`, "", description || "## 项目背景\n\n待补充。", "", "## 项目目标", "", "待补充。", ""].join("\n");
+    const content = [`# ${name}`, "", "## 项目简介", "", description || "待补充。", "", "## 项目目标", "", "待补充。", ""].join("\n");
     await fs.writeFile(path.join(projectPath, "project.md"), content, "utf8");
     c.header("Cache-Control", "no-store");
     return c.json({ project: { name: id, path: `projects/${id}`, kind: "directory" }, projectPath: `projects/${id}` }, 201);
