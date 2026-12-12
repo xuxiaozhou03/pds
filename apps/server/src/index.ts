@@ -1,7 +1,137 @@
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
+import { promises as fs } from "node:fs";
+import path from "node:path";
+
+type FileNode = {
+  name: string;
+  path: string;
+  kind: "directory" | "file";
+  children?: FileNode[];
+  size?: number;
+  modifiedAt?: string;
+};
 
 const app = new Hono();
+const workspaceRoot = path.resolve(
+  process.env.PDS_WORKSPACE ?? path.join(process.cwd(), ".pds-workspace"),
+);
+const projectsRoot = path.join(workspaceRoot, "projects");
+const mdssRoot = path.join(workspaceRoot, "design-systems", "mdss");
+const ignoredNames = new Set(["node_modules", ".git", ".DS_Store"]);
+const textExtensions = new Set([
+  ".md", ".markdown", ".html", ".htm", ".txt", ".json", ".css", ".js", ".svg",
+]);
+const previewExtensions = new Set([
+  ...textExtensions, ".png", ".jpg", ".jpeg", ".gif", ".webp", ".woff", ".woff2",
+]);
+const mimeTypes: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".htm": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".md": "text/markdown; charset=utf-8",
+  ".markdown": "text/markdown; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+};
+
+async function ensureWorkspace() {
+  await fs.mkdir(projectsRoot, { recursive: true });
+  await fs.mkdir(mdssRoot, { recursive: true });
+}
+
+function resolveWorkspacePath(relativePath: string) {
+  const normalized = relativePath.replace(/\\/g, "/");
+  const segments = normalized.split("/");
+  if (
+    !normalized ||
+    normalized.startsWith("/") ||
+    segments.some((segment) => !segment || segment === "." || segment === ".." || segment.startsWith("."))
+  ) {
+    throw new Error("Invalid workspace path");
+  }
+
+  const absolutePath = path.resolve(workspaceRoot, ...segments);
+  const relative = path.relative(workspaceRoot, absolutePath);
+  if (relative.startsWith("..") || path.isAbsolute(relative)) {
+    throw new Error("Path is outside the workspace");
+  }
+  return { absolutePath, segments };
+}
+
+async function assertNoSymlinks(segments: string[]) {
+  let current = workspaceRoot;
+  for (const segment of segments) {
+    current = path.join(current, segment);
+    let stat;
+    try {
+      stat = await fs.lstat(current);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        throw new Error("File not found");
+      }
+      throw error;
+    }
+    if (stat.isSymbolicLink()) throw new Error("Symbolic links are not allowed");
+  }
+}
+
+async function readTree(absolutePath: string, relativePath: string, depth = 0): Promise<FileNode> {
+  const stat = await fs.lstat(absolutePath);
+  const name = path.basename(absolutePath);
+  if (stat.isDirectory()) {
+    const entries = await fs.readdir(absolutePath, { withFileTypes: true });
+    const children: FileNode[] = [];
+    if (depth < 8) {
+      for (const entry of entries.sort((a, b) => {
+        if (a.isDirectory() !== b.isDirectory()) return a.isDirectory() ? -1 : 1;
+        return a.name.localeCompare(b.name, "zh-CN");
+      })) {
+        if (ignoredNames.has(entry.name) || entry.name.startsWith(".")) continue;
+        if (!entry.isDirectory() && !entry.isFile()) continue;
+        const childPath = path.join(absolutePath, entry.name);
+        const childRelative = path.posix.join(relativePath, entry.name);
+        try {
+          children.push(await readTree(childPath, childRelative, depth + 1));
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        }
+      }
+    }
+    return { name, path: relativePath, kind: "directory", children };
+  }
+  return {
+    name,
+    path: relativePath,
+    kind: "file",
+    size: stat.size,
+    modifiedAt: stat.mtime.toISOString(),
+  };
+}
+
+async function optionalTree(absolutePath: string, relativePath: string) {
+  try {
+    return await readTree(absolutePath, relativePath);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+function errorResponse(c: Parameters<Parameters<typeof app.get>[1]>[0], error: unknown) {
+  const message = error instanceof Error ? error.message : "Workspace operation failed";
+  const status = message === "File not found" ? 404 : message.includes("larger than") ? 413 : 400;
+  return c.json({ error: message }, status);
+}
 
 app.get("/api/health", (c) => {
   return c.json({
@@ -11,9 +141,85 @@ app.get("/api/health", (c) => {
   });
 });
 
+app.get("/api/workspace", async (c) => {
+  try {
+    await ensureWorkspace();
+    return c.json({ rootPath: workspaceRoot });
+  } catch (error) {
+    return errorResponse(c, error);
+  }
+});
+
+app.get("/api/workspace/tree", async (c) => {
+  try {
+    await ensureWorkspace();
+    const [projects, mdss] = await Promise.all([
+      readTree(projectsRoot, "projects"),
+      optionalTree(mdssRoot, "design-systems/mdss"),
+    ]);
+    return c.json({ rootPath: workspaceRoot, projects: projects.children ?? [], mdss });
+  } catch (error) {
+    return errorResponse(c, error);
+  }
+});
+
+app.get("/api/workspace/file", async (c) => {
+  try {
+    await ensureWorkspace();
+    const relativePath = c.req.query("path") ?? "";
+    const { absolutePath, segments } = resolveWorkspacePath(relativePath);
+    await assertNoSymlinks(segments);
+    const stat = await fs.stat(absolutePath);
+    if (!stat.isFile()) return c.json({ error: "Path is not a file" }, 400);
+    if (stat.size > 1_000_000) return c.json({ error: "File is larger than the 1 MB preview limit" }, 413);
+    const extension = path.extname(absolutePath).toLowerCase();
+    if (!textExtensions.has(extension)) return c.json({ error: "This file type cannot be previewed" }, 415);
+    const content = await fs.readFile(absolutePath, "utf8");
+    return c.json({
+      path: relativePath,
+      content,
+      size: stat.size,
+      modifiedAt: stat.mtime.toISOString(),
+      mimeType: mimeTypes[extension] ?? "text/plain; charset=utf-8",
+    });
+  } catch (error) {
+    return errorResponse(c, error);
+  }
+});
+
+// This endpoint only serves workspace files. HTML is embedded by the UI in a
+// sandboxed iframe without allow-same-origin, keeping prototype JS out of the PDS origin.
+app.get("/api/workspace/preview/*", async (c) => {
+  try {
+    await ensureWorkspace();
+    const prefix = "/api/workspace/preview/";
+    const relativePath = decodeURIComponent(c.req.path.slice(prefix.length));
+    const { absolutePath, segments } = resolveWorkspacePath(relativePath);
+    await assertNoSymlinks(segments);
+    const stat = await fs.stat(absolutePath);
+    if (!stat.isFile()) return c.text("Not found", 404);
+    if (stat.size > 5_000_000) return c.text("Preview resource is too large", 413);
+    const extension = path.extname(absolutePath).toLowerCase();
+    if (!previewExtensions.has(extension)) return c.text("Unsupported preview resource", 415);
+    const body = await fs.readFile(absolutePath);
+    return new Response(body, {
+      headers: {
+        "Content-Type": mimeTypes[extension] ?? "application/octet-stream",
+        "Content-Security-Policy": "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'self'",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
+      },
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unable to load preview";
+    return c.text(message, message === "File not found" ? 404 : 400);
+  }
+});
+
 const port = Number(process.env.PDS_PORT ?? 4310);
 const hostname = "127.0.0.1";
 
 serve({ fetch: app.fetch, port, hostname }, (info) => {
   console.info(`PDS server listening at http://${hostname}:${info.port}`);
+  console.info(`PDS workspace: ${workspaceRoot}`);
 });
