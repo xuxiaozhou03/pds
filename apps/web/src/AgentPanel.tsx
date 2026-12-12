@@ -57,6 +57,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
   const [historyOpen, setHistoryOpen] = useState(false);
   const [proposal, setProposal] = useState<RequirementSummary | null>(null);
   const [proposalBusy, setProposalBusy] = useState(false);
+  const [proposalSaving, setProposalSaving] = useState(false);
   const [workflow, setWorkflow] = useState<RequirementWorkflow | null>(null);
   const [workflowBusy, setWorkflowBusy] = useState(false);
   const proposalKeyRef = useRef("");
@@ -99,6 +100,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
     if (proposalKeyRef.current === key) return;
     proposalKeyRef.current = key;
     setProposal(next);
+    setProposalSaving(true);
     void fetch("/api/requirements/proposals", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -106,7 +108,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
     }).then(async (response) => {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "保存需求概要失败");
-    }).catch((reason) => setError(reason instanceof Error ? reason.message : "保存需求概要失败"));
+    }).catch((reason) => setError(reason instanceof Error ? reason.message : "保存需求概要失败")).finally(() => setProposalSaving(false));
   }, [messages, sending, threadId, projectPath, requirementPath]);
 
   async function confirmProposal() {
@@ -345,7 +347,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
   async function sendMessage() {
     const text = input.trim();
     if (!text || sending || !connected) return;
-    setInput(""); setSending(true); setProposal(null); setStatus("运行中"); setError("");
+    setInput(""); setSending(true); setProposal(null); proposalKeyRef.current = ""; setStatus("运行中"); setError("");
     if (threadName === "新对话") setThreadName(text.replace(/\s+/g, " ").slice(0, 32));
     setMessages((items) => [...items, { id: "user-" + Date.now(), role: "user", text }]);
     try {
@@ -436,7 +438,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
             {proposal.rules.length > 0 && <p><b>关键规则：</b>{proposal.rules.join("；")}</p>}
             {proposal.exclusions.length > 0 && <p><b>明确不做：</b>{proposal.exclusions.join("、")}</p>}
             {proposal.openQuestions.length > 0 && <p><b>待确认：</b>{proposal.openQuestions.join("；")}</p>}
-            <div><button onClick={() => void confirmProposal()} disabled={proposalBusy}>{proposalBusy ? "创建中…" : "确认需求并创建"}</button></div>
+            <div><button onClick={() => void confirmProposal()} disabled={proposalBusy || proposalSaving}>{proposalSaving ? "保存概要…" : proposalBusy ? "创建中…" : "确认需求并创建"}</button></div>
             <small>如果概要不准确，可以继续在对话中提出修改；确认前不会创建需求文件。</small>
           </div>
         )}
