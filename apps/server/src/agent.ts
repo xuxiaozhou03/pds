@@ -50,6 +50,7 @@ let lastError: string | null = null;
 let outputBuffer = "";
 let savedThreadId: string | null = null;
 let savedThreadName = "新对话";
+let savedThreads: { threadId: string; name: string; updatedAt: string }[] = [];
 let runtimeInfo: RuntimeInfo | null = null;
 
 function isSafeContextPath(value: unknown, projectPath?: string): value is string {
@@ -167,9 +168,13 @@ function emit(type: string, data: unknown) {
 
 async function loadState() {
   try {
-    const state = JSON.parse(await fs.readFile(stateFile, "utf8")) as { threadId?: string; threadName?: string };
+    const state = JSON.parse(await fs.readFile(stateFile, "utf8")) as { threadId?: string; threadName?: string; threads?: { threadId: string; name: string; updatedAt: string }[] };
     savedThreadId = state.threadId ?? null;
     savedThreadName = state.threadName ?? "新对话";
+    savedThreads = Array.isArray(state.threads) ? state.threads : [];
+    if (savedThreadId && !savedThreads.some((thread) => thread.threadId === savedThreadId)) {
+      savedThreads.unshift({ threadId: savedThreadId, name: savedThreadName, updatedAt: new Date().toISOString() });
+    }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
       console.warn("Unable to read PDS Agent state:", error);
@@ -179,7 +184,7 @@ async function loadState() {
 
 async function saveState() {
   await fs.mkdir(dataDir, { recursive: true });
-  await fs.writeFile(stateFile, JSON.stringify({ threadId: savedThreadId, threadName: savedThreadName }, null, 2), "utf8");
+  await fs.writeFile(stateFile, JSON.stringify({ threadId: savedThreadId, threadName: savedThreadName, threads: savedThreads }, null, 2), "utf8");
 }
 
 function send(message: Record<string, unknown>) {
@@ -441,6 +446,7 @@ async function createThread() {
   savedThreadId = result.thread.id as string;
   savedThreadName = (result.thread.name as string | undefined) ?? "新对话";
   activeTurnId = null;
+  savedThreads = [{ threadId: savedThreadId, name: savedThreadName, updatedAt: new Date().toISOString() }, ...savedThreads.filter((thread) => thread.threadId !== savedThreadId)].slice(0, 100);
   await saveState();
   emit("thread/started", { threadId: savedThreadId, name: savedThreadName });
   return { threadId: savedThreadId, name: savedThreadName };
@@ -493,6 +499,30 @@ router.post("/threads", async (c) => {
   }
 });
 
+router.get("/threads", async (c) => {
+  await loadState();
+  return c.json({ threads: savedThreads });
+});
+
+router.post("/threads/:threadId/resume", async (c) => {
+  try {
+    await connect();
+    const threadId = c.req.param("threadId");
+    const known = savedThreads.find((thread) => thread.threadId === threadId);
+    if (!known) return c.json({ error: "找不到这条历史会话" }, 404);
+    const result = await rpc("thread/resume", { threadId, excludeTurns: true });
+    savedThreadId = result.thread.id;
+    savedThreadName = result.thread.name ?? known.name ?? "历史对话";
+    activeTurnId = null;
+    known.updatedAt = new Date().toISOString();
+    await saveState();
+    emit("thread/resumed", { threadId: savedThreadId, name: savedThreadName });
+    return c.json({ threadId: savedThreadId, name: savedThreadName });
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : String(error) }, 503);
+  }
+});
+
 router.post("/threads/resume", async (c) => {
   try {
     await connect();
@@ -511,6 +541,10 @@ router.post("/messages", async (c) => {
     if (!text) return c.json({ error: "消息不能为空" }, 400);
     if (text.length > 20_000) return c.json({ error: "消息不能超过 20000 个字符" }, 400);
     const thread = await ensureThread();
+    if (savedThreadName === "新对话") savedThreadName = text.replace(/\\s+/g, " ").slice(0, 32) || "新对话";
+    const knownThread = savedThreads.find((item) => item.threadId === thread.threadId);
+    if (knownThread) { knownThread.name = savedThreadName; knownThread.updatedAt = new Date().toISOString(); }
+    await saveState();
     const agentMessage = await buildAgentMessage(text, body.projectPath, body.requirementPath);
     const result = await rpc("turn/start", {
       threadId: thread.threadId,
@@ -554,14 +588,15 @@ router.post("/approvals/:requestId", async (c) => {
 router.get("/history", async (c) => {
   try {
     await connect();
-    if (!savedThreadId) return c.json({ threadId: null, turns: [] });
+    const requestedThreadId = c.req.query("threadId") || savedThreadId;
+    if (!requestedThreadId || !savedThreads.some((thread) => thread.threadId === requestedThreadId)) return c.json({ threadId: requestedThreadId ?? null, turns: [] });
     const result = await rpc("thread/turns/list", {
-      threadId: savedThreadId,
+      threadId: requestedThreadId,
       limit: 30,
       sortDirection: "desc",
       itemsView: "full",
     });
-    return c.json({ threadId: savedThreadId, turns: [...(result.data ?? [])].reverse() });
+    return c.json({ threadId: requestedThreadId, turns: [...(result.data ?? [])].reverse() });
   } catch (error) {
     return c.json({ error: error instanceof Error ? error.message : String(error) }, 503);
   }
