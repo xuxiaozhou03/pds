@@ -11,6 +11,8 @@ const tasks = await import("./tasks");
 test("only explicit domain actions resolve to tasks", () => {
   assert.equal(tasks.resolveDomainTask("帮我分析一下这个需求的方向"), null);
   assert.equal(tasks.resolveDomainTask("这个 PRD 是否完整？"), null);
+  assert.equal(tasks.resolveDomainTask("PRD 要怎么生成？"), null);
+  assert.equal(tasks.resolveDomainTask("生成 PRD 和原型"), null);
   assert.equal(tasks.resolveDomainTask("生成 PRD"), tasks.agentTaskDefinitions["requirement.generate_prd"]);
   assert.equal(tasks.resolveDomainTask("帮我修改一下 PRD 的权限规则"), tasks.agentTaskDefinitions["requirement.modify_prd"]);
   assert.equal(tasks.resolveDomainTask("生成页面原型"), tasks.agentTaskDefinitions["requirement.generate_prototype"]);
