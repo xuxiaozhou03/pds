@@ -8,7 +8,7 @@
 |---|---|---|
 | 前端 | React + TypeScript | 工作台、对话、文件树、Markdown 与原型预览 |
 | 前端构建 | Vite | 本地开发和前端静态资源构建 |
-| 服务端 | Node.js + TypeScript | 本地 API、工作区、文件访问、Agent 生命周期 |
+| 服务端 | Node.js + TypeScript + Hono | 本地 HTTP API、工作区、文件访问、Agent 生命周期 |
 | Agent | Codex App Server | 对话线程、执行轮次、流式事件、审批和恢复 |
 | 通信 | HTTP + SSE（必要时 WebSocket） | 前端调用服务端 API、接收 Agent 事件 |
 | 设计体系 | 固定版本的 MDSS | 为 Agent 提供设计规则、组件和页面资产 |
@@ -41,7 +41,7 @@ Node.js Local Server
                 └── mdss/
 ```
 
-React 不直接启动 Codex、不直接访问任意本地路径。所有工作区访问和 Agent 管理都经由 Node 服务完成。
+React 不直接启动 Codex、不直接访问任意本地路径。所有工作区访问和 Agent 管理都经由 Node 服务完成。Node 服务使用 Hono 提供轻量 HTTP API；不引入独立微服务或复杂服务框架。
 
 Node 服务作为独立进程运行，不绑定浏览器页面生命周期。浏览器刷新或关闭不应导致 Agent 会话和正在执行的任务被意外终止。
 
@@ -55,7 +55,7 @@ Node 服务作为独立进程运行，不绑定浏览器页面生命周期。浏
 - 前端通过可替换的 API 客户端访问后端，不直接依赖特定运行容器。
 - 不为桌面化提前引入 Rust 业务层；未来 Tauri 主要承担桌面外壳和系统集成。
 
-未来桌面形态为 Tauri 启动 React WebView 和 Node 服务进程。Codex 仍由 Node 服务管理。除非有明确的系统集成需求，不把现有 Node 业务迁移到 Rust。
+未来桌面形态为 Tauri 启动 React WebView 和 Node 服务进程。Codex 仍由 Node 服务管理。Node 服务应保持独立可启动，并通过明确的启动参数/健康检查暴露就绪状态。Tauri 负责服务进程生命周期和桌面系统集成；Node 的打包与分发方式留到桌面化任务再验证。除非有明确的系统集成需求，不把现有 Node 业务迁移到 Rust。
 
 ## 4. 建议目录
 
