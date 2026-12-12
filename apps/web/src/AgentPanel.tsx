@@ -19,7 +19,9 @@ function itemText(item: any): string {
   return value || (typeof item?.text === "string" ? item.text : "");
 }
 
-export default function AgentPanel() {
+type AgentPanelProps = { projectPath: string | null; requirementPath: string | null; onFilesChanged: () => void };
+
+export default function AgentPanel({ projectPath, requirementPath, onFilesChanged }: AgentPanelProps) {
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState("");
@@ -56,6 +58,7 @@ export default function AgentPanel() {
       setActiveTurnId(null); setSending(false);
       const result = data.turn?.status || "completed";
       setStatus(result === "completed" ? "已完成" : result === "interrupted" ? "已中断" : "执行失败");
+      if (result === "completed") onFilesChanged();
     } else if (event.type === "item/agentMessage/delta") {
       const delta = String(data.delta || "");
       if (delta) setMessages((items) => {
@@ -167,7 +170,8 @@ export default function AgentPanel() {
     setMessages((items) => [...items, { id: "user-" + Date.now(), role: "user", text }]);
     try {
       const response = await fetch("/api/agent/messages", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }),
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, projectPath, requirementPath }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "发送消息失败");
@@ -204,6 +208,11 @@ export default function AgentPanel() {
         <span className="assistant-mark">✳</span>
         <div><strong>AI 助手</strong><p>Codex App Server</p></div>
         <div className="agent-head-actions"><button className="agent-small-button" onClick={newThread} disabled={!connected}>＋ 新对话</button></div>
+      </div>
+      <div className="agent-context-strip">
+        <div><span>Project</span><strong>{projectPath ? projectPath.split("/").pop() : "未选择"}</strong></div>
+        <div><span>Requirement</span><strong>{requirementPath ? requirementPath.split("/").pop() : "未选择"}</strong></div>
+        <div><span>Design System</span><strong>MDSS（工作区）</strong></div>
       </div>
       <div className="agent-status-line">
         <span className={connected ? "agent-dot connected" : "agent-dot"} />
@@ -257,7 +266,7 @@ export default function AgentPanel() {
           <div className="conversation-empty">
             <span className="assistant-mark large">✳</span>
             <strong>{connected ? "开始一段新的对话" : "连接 Codex 开始对话"}</strong>
-            <p>在这里与 Codex 连续讨论。当前阶段先验证 Agent 对话，项目和需求上下文将在 DEV-04 接入。</p>
+            <p>在这里与 Codex 连续讨论。Agent 会结合当前上下文创建或维护 Project、Requirement、需求文档和 HTML 原型。</p>
           </div>
         ) : messages.map((item) => item.role === "activity" ? (
           <div className="agent-activity" key={item.id}><i />{item.text}</div>
