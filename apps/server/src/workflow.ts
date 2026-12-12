@@ -121,7 +121,13 @@ export async function confirmRequirementDraft(threadId: string, workspaceRoot: s
   const projectStat = await fs.lstat(projectRoot);
   if (!projectStat.isDirectory() || projectStat.isSymbolicLink()) throw new Error("Project 目录不存在或不安全");
   const requirementsRoot = path.join(projectRoot, "requirements");
-  await fs.mkdir(requirementsRoot, { recursive: true });
+  try {
+    const requirementsStat = await fs.lstat(requirementsRoot);
+    if (!requirementsStat.isDirectory() || requirementsStat.isSymbolicLink()) throw new Error("Requirements 目录不安全");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    await fs.mkdir(requirementsRoot);
+  }
   const base = slugify(draft.summary.title);
   let slug = base;
   for (let index = 2; ; index++) {
@@ -182,12 +188,13 @@ export async function transitionRequirement(requirementPath: string, phase: unkn
   return workflow;
 }
 export async function getRequirementSandbox(requirementPath: string | undefined, workspaceRoot: string) {
-  if (!requirementPath) return { type: "readOnly", access: { type: "fullAccess" } };
+  const readOnlyAccess = { type: "restricted", readableRoots: [workspaceRoot] };
+  if (!requirementPath) return { type: "readOnly", access: readOnlyAccess };
   try {
     const workflow = await getRequirementWorkflow(requirementPath, workspaceRoot);
     if (workflow.phase === "design" || workflow.phase === "review" || workflow.phase === "completed") {
-      return { type: "workspaceWrite", writableRoots: [workspaceRoot] };
+      return { type: "workspaceWrite", writableRoots: [workspaceRoot], readOnlyAccess };
     }
   } catch { /* invalid or missing requirement stays read-only */ }
-  return { type: "readOnly", access: { type: "fullAccess" } };
+  return { type: "readOnly", access: readOnlyAccess };
 }
