@@ -85,7 +85,7 @@ npm run dev
 
 - `CODEX_BIN`：Codex CLI 可执行文件路径，默认 `codex`。
 - `PDS_DATA_DIR`：PDS 本地会话元数据目录，默认用户主目录下的 `.pds/`。
-- `PDS_WORKSPACE`：工作区根目录；Codex 会以此目录作为当前工作目录，并使用 workspace-write 沙箱。
+- `PDS_WORKSPACE`：工作区根目录；Codex 以此目录作为当前工作目录，PDS 根据 Requirement 工作流阶段为每轮设置只读或限定目录写入沙箱。
 
 Agent API：
 
