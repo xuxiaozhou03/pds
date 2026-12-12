@@ -114,7 +114,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
   }, [messages, sending, threadId, projectPath, requirementPath]);
 
   async function confirmProposal() {
-    if (!threadId || !projectPath || !proposal || proposalBusy) return;
+    if (!threadId || !projectPath || !proposal || proposalBusy || sending) return;
     setProposalBusy(true);
     setError("");
     try {
@@ -442,7 +442,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
             {proposal.rules.length > 0 && <p><b>关键规则：</b>{proposal.rules.join("；")}</p>}
             {proposal.exclusions.length > 0 && <p><b>明确不做：</b>{proposal.exclusions.join("、")}</p>}
             {proposal.openQuestions.length > 0 && <p><b>待确认：</b>{proposal.openQuestions.join("；")}</p>}
-            <div><button onClick={() => void confirmProposal()} disabled={proposalBusy || proposalSaving}>{proposalSaving ? "保存概要…" : proposalBusy ? "创建中…" : "确认需求并创建"}</button></div>
+            <div><button onClick={() => void confirmProposal()} disabled={proposalBusy || proposalSaving || sending}>{proposalSaving ? "保存概要…" : proposalBusy ? "创建中…" : "确认需求并创建"}</button></div>
             <small>如果概要不准确，可以继续在对话中提出修改；确认前不会创建需求文件。</small>
           </div>
         )}
