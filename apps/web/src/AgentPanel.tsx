@@ -7,6 +7,7 @@ type Approval = { requestId: string | number; method: string; command?: string; 
 
 type RequirementSummary = { title: string; goal: string; targetUsers: string[]; problem: string; scenarios: string[]; features: string[]; rules: string[]; exclusions: string[]; openQuestions: string[] };
 type RequirementWorkflow = { phase: "design" | "review" | "completed"; requirementPath: string };
+type RequirementDraftPhase = "exploration" | "confirmation";
 
 function parseRequirementProposal(value: string): RequirementSummary | null {
   const match = value.match(/```pds-requirement-proposal\s*([\s\S]*?)```/i);
@@ -56,6 +57,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
   const [sessions, setSessions] = useState<Session[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [proposal, setProposal] = useState<RequirementSummary | null>(null);
+  const [draftPhase, setDraftPhase] = useState<RequirementDraftPhase | null>(null);
   const [proposalBusy, setProposalBusy] = useState(false);
   const [proposalSaving, setProposalSaving] = useState(false);
   const [workflow, setWorkflow] = useState<RequirementWorkflow | null>(null);
@@ -73,7 +75,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
     try {
       const response = await fetch("/api/requirements/proposals/" + encodeURIComponent(targetThreadId));
       const result = await response.json();
-      if (response.ok) setProposal(result.draft?.summary ?? null);
+      if (response.ok) { setProposal(result.draft?.summary ?? null); setDraftPhase(result.draft?.phase ?? null); }
     } catch { /* proposal can be recovered from the conversation */ }
   }
 
@@ -97,20 +99,44 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
     const lastAssistant = messages.slice(lastUserIndex + 1).reverse().find((item) => item.role === "assistant");
     if (!lastAssistant) return;
     const next = parseRequirementProposal(lastAssistant.text);
-    if (!next) return;
-    const key = threadId + ":" + JSON.stringify(next);
+    if (next) {
+      const key = threadId + ":" + JSON.stringify(next);
+      if (proposalKeyRef.current === key) return;
+      proposalKeyRef.current = key;
+      setProposal(next);
+      setDraftPhase("confirmation");
+      setProposalSaving(true);
+      void (async () => {
+        const explorationResponse = await fetch("/api/requirements/exploration", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ threadId, projectPath }),
+        });
+        const explorationResult = await explorationResponse.json();
+        if (!explorationResponse.ok) throw new Error(explorationResult.error || "保存需求探索状态失败");
+        const response = await fetch("/api/requirements/proposals", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ threadId, projectPath, summary: next }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "保存需求概要失败");
+      })().catch((reason) => setError(reason instanceof Error ? reason.message : "保存需求概要失败")).finally(() => setProposalSaving(false));
+      return;
+    }
+    if (!hasRequirementExplorationMarker(lastAssistant.text)) return;
+    const key = threadId + ":exploration";
     if (proposalKeyRef.current === key) return;
     proposalKeyRef.current = key;
-    setProposal(next);
-    setProposalSaving(true);
-    void fetch("/api/requirements/proposals", {
+    setDraftPhase("exploration");
+    void fetch("/api/requirements/exploration", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ threadId, projectPath, summary: next }),
+      body: JSON.stringify({ threadId, projectPath }),
     }).then(async (response) => {
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "保存需求概要失败");
-    }).catch((reason) => setError(reason instanceof Error ? reason.message : "保存需求概要失败")).finally(() => setProposalSaving(false));
+      if (!response.ok) throw new Error(result.error || "保存需求探索状态失败");
+    }).catch((reason) => setError(reason instanceof Error ? reason.message : "保存需求探索状态失败"));
   }, [messages, sending, threadId, projectPath, requirementPath]);
 
   async function confirmProposal() {
