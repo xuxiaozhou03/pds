@@ -239,7 +239,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
     const text = input.trim();
     if (!text || sending || !connected) return;
     setInput(""); setSending(true); setStatus("运行中"); setError("");
-    if (threadName === "新对话") setThreadName(text.replace(/\\s+/g, " ").slice(0, 32));
+    if (threadName === "新对话") setThreadName(text.replace(/\s+/g, " ").slice(0, 32));
     setMessages((items) => [...items, { id: "user-" + Date.now(), role: "user", text }]);
     try {
       const response = await fetch("/api/agent/messages", {
