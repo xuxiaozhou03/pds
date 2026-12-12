@@ -74,6 +74,28 @@ async function readContextFile(relativePath: string, limit = 12000): Promise<str
   } catch { return null; }
 }
 
+async function collectMdssFiles(): Promise<string[]> {
+  const root = path.join(workspaceRoot, "design-systems", "mdss");
+  const result: string[] = [];
+  async function visit(directory: string, relative: string, depth: number): Promise<void> {
+    if (depth > 4 || result.length >= 8) return;
+    let entries;
+    try { entries = await fs.readdir(directory, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (result.length >= 8) break;
+      if (entry.name.startsWith(".") || entry.name === "node_modules" || entry.isSymbolicLink()) continue;
+      const childRelative = path.posix.join(relative, entry.name);
+      const childAbsolute = path.join(directory, entry.name);
+      if (entry.isDirectory()) await visit(childAbsolute, childRelative, depth + 1);
+      else if (entry.isFile() && entry.name.toLowerCase().endsWith(".md")) {
+        const content = await readContextFile(childRelative, 8000);
+        if (content) result.push("### " + childRelative + "\n" + content);
+      }
+    }
+  }
+  await visit(root, "design-systems/mdss", 0);
+  return result;
+}
 async function buildAgentMessage(text: string, projectPath?: string, requirementPath?: string): Promise<string> {
   const validProject = isSafeContextPath(projectPath) && projectPath.split("/").length === 2 ? projectPath : undefined;
   const validRequirement = validProject && isSafeContextPath(requirementPath, validProject) && requirementPath.split("/").length === 4 ? requirementPath : undefined;
@@ -88,16 +110,13 @@ async function buildAgentMessage(text: string, projectPath?: string, requirement
       if (content) files.push("### " + validRequirement + "/" + name + "\n" + content);
     }
   }
-  for (const name of ["AGENTS.md", "README.md", "DESIGN.md", "docs/README.md"]) {
-    const content = await readContextFile("design-systems/mdss/" + name, 10000);
-    if (content) files.push("### design-systems/mdss/" + name + "\n" + content);
-  }
+  files.push(...await collectMdssFiles());
   const instructions = [
     "你正在 PDS（Product Design Studio）中协助产品经理。工作区根目录为：" + workspaceRoot,
     "当前 Project：" + (validProject || "未选择") + "；当前 Requirement：" + (validRequirement || "未选择"),
     "本地工作区文件是唯一真实数据源。创建或修改产物时必须写入真实文件，不要只在回复中展示代码。",
     "空工作区中用户要求创建项目时，根据用户输入创建 projects/<英文slug>/project.md，并在 requirements/<英文slug>/ 下创建 requirement.md；需要时创建 PRD.md 和 prototype/index.html，不要求用户先手动建目录。",
-    "已有 Project / Requirement 上下文时优先在当前目录维护，不要擅自新建另一个项目或需求。PRD 与原型可以独立创建和修改。",
+    "已有 Project / Requirement 上下文时优先在当前目录维护，不要擅自新建另一个项目或需求。如果已有 Project 但没有 Requirement，且用户提出具体设计需求，应在该 Project 的 requirements/<英文slug>/ 下创建 Requirement。PRD 与原型可以独立创建和修改。",
     "原型资源使用 prototype/ 内相对路径，保证本地预览可加载。",
     "只遵循本轮实际提供的 MDSS 规则；如果没有提供 MDSS 内容，不要虚构设计令牌或组件。",
     "完成后列出实际写入的工作区相对路径和变更摘要。"
