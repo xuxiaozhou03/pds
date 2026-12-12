@@ -69,6 +69,11 @@ npm run dev
 
 打开工作台右侧 AI 助手，点击“连接 Codex”即可开始对话。PDS 会通过 stdio JSONL 管理 `codex app-server` 子进程，并通过 SSE 将 Agent 事件推送到浏览器。PDS 默认使用 Codex 当前配置的模型，不要求用户在 PDS 中再次填写 Provider 或 API Key。
 
+连接后，AI 助手会显示 Codex 当前识别到的模型服务商、服务域名、模型名称和 Codex 认证方式。**Codex 登录账户与模型服务商是两项独立信息**：例如，Codex 可能处于 ChatGPT 账号认证状态，但实际模型请求由已配置的第三方 Provider 处理。信息来自 Codex App Server 的当前配置，不会读取其他 ChatGPT 客户端的设置。点击“刷新服务信息”可重新查询。
+
+PDS 只展示服务域名，不展示或保存 API Key、Token 等凭据。若当前 Codex 版本不支持某项查询，界面会标记无法识别，不会推断服务来源。
+
+
 可选环境变量：
 
 - `CODEX_BIN`：Codex CLI 可执行文件路径，默认 `codex`。
