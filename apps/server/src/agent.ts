@@ -465,6 +465,8 @@ router.get("/status", async (c) => {
     connecting: Boolean(connecting),
     threadId: savedThreadId,
     threadName: savedThreadName,
+    projectPath: savedThreads.find((thread) => thread.threadId === savedThreadId)?.projectPath ?? null,
+    requirementPath: savedThreads.find((thread) => thread.threadId === savedThreadId)?.requirementPath ?? null,
     activeTurnId,
     error: lastError,
     codexCommand: process.env.CODEX_BIN ?? "codex",
