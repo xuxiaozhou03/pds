@@ -71,14 +71,19 @@ export function normalizeRequirementSummary(value: unknown): RequirementSummary 
   if (!summary.title || !summary.goal || !summary.problem) throw new Error("需求概要至少需要包含标题、目标和要解决的问题");
   return summary;
 }
-export async function ensureRequirementDraft(threadId: string, projectPath: string) {
+export async function beginRequirementExploration(threadId: string, projectPath: string) {
   validateProjectPath(projectPath);
   const store = await readStore();
   const current = store.drafts[threadId];
   if (!current || current.projectPath !== projectPath) {
     store.drafts[threadId] = { threadId, projectPath, phase: "exploration", updatedAt: new Date().toISOString() };
-    await writeStore(store);
+  } else if (current.phase !== "exploration") {
+    current.phase = "exploration";
+    delete current.summary;
+    current.updatedAt = new Date().toISOString();
   }
+  await writeStore(store);
+  return store.drafts[threadId];
 }
 export async function saveRequirementProposal(threadId: string, projectPath: string, value: unknown) {
   validateProjectPath(projectPath);
