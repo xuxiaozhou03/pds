@@ -361,8 +361,7 @@ router.get("/status", async (c) => {
 router.post("/connect", async (c) => {
   try {
     await connect();
-    const info = await refreshRuntimeInfo();
-    return c.json({ connected: true, threadId: savedThreadId, threadName: savedThreadName, runtimeInfo: info });
+    return c.json({ connected: true, threadId: savedThreadId, threadName: savedThreadName, runtimeInfo });
   } catch (error) {
     return c.json({ error: error instanceof Error ? error.message : String(error) }, 503);
   }
