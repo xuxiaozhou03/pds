@@ -4,6 +4,15 @@ import ReactMarkdown from "react-markdown";
 type Message = { id: string; role: "user" | "assistant" | "activity"; text: string };
 type Approval = { requestId: string | number; method: string; command?: string; reason?: string; host?: string; protocol?: string };
 
+type RuntimeInfo = {
+  model: { id: string | null; name: string | null };
+  provider: { id: string | null; name: string; kind: "official" | "gateway" | "custom" | "local" | "cloud" | "unknown"; host: string | null };
+  authentication: { type: string | null; label: string; planType: string | null; requiresOpenaiAuth: boolean | null };
+  checkedAt: string;
+  warnings: string[];
+};
+
+
 function itemText(item: any): string {
   const parts = Array.isArray(item?.content) ? item.content : [];
   const value = parts.filter((part: any) => typeof part?.text === "string").map((part: any) => part.text).join("");
@@ -22,6 +31,8 @@ export default function AgentPanel() {
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [activeTurnId, setActiveTurnId] = useState<string | null>(null);
+  const [runtimeInfo, setRuntimeInfo] = useState<RuntimeInfo | null>(null);
+  const [refreshingInfo, setRefreshingInfo] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   function activity(text: string) {
@@ -30,7 +41,9 @@ export default function AgentPanel() {
 
   function handleEvent(event: { type: string; data: any }) {
     const data = event.data || {};
-    if (event.type === "connection/ready") {
+    if (event.type === "runtime/info") {
+      setRuntimeInfo(data as RuntimeInfo);
+    } else if (event.type === "connection/ready") {
       setConnected(true); setError("");
       setThreadId(data.threadId || null); setThreadName(data.threadName || "新对话");
     } else if (event.type === "connection/closed") {
@@ -92,6 +105,7 @@ export default function AgentPanel() {
       setActiveTurnId(result.activeTurnId || null);
       setSending(Boolean(result.activeTurnId));
       setStatus(result.activeTurnId ? "运行中" : result.threadId ? "已恢复" : "未开始");
+      setRuntimeInfo(result.runtimeInfo || null);
       if (result.connected) await loadHistory();
     }).catch(() => undefined);
     const events = new EventSource("/api/agent/events");
@@ -112,12 +126,28 @@ export default function AgentPanel() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "连接 Codex 失败");
       setConnected(true); setThreadId(result.threadId || null); setThreadName(result.threadName || "新对话");
+      setRuntimeInfo(result.runtimeInfo || null);
       try { await loadHistory(); } catch (historyError) { setError(historyError instanceof Error ? historyError.message : "读取会话历史失败"); }
       setStatus(result.threadId ? "已恢复" : "就绪");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "连接 Codex 失败");
       setConnected(false);
     } finally { setConnecting(false); }
+  }
+
+
+  async function refreshRuntimeInfo() {
+    setRefreshingInfo(true);
+    try {
+      const response = await fetch("/api/agent/info");
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "读取 Codex 服务信息失败");
+      setRuntimeInfo(result.runtimeInfo || null);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "读取 Codex 服务信息失败");
+    } finally {
+      setRefreshingInfo(false);
+    }
   }
 
   async function newThread() {
@@ -180,8 +210,46 @@ export default function AgentPanel() {
         <span>{connected ? "Codex 已连接" : connecting ? "正在连接…" : "Codex 尚未连接"}</span>
         <span className="agent-status-spacer" /><span>{status}</span>
         {!connected && <button className="agent-connect" onClick={connectAgent} disabled={connecting}>{connecting ? "连接中…" : "连接 Codex"}</button>}
-        {connected && <button className="agent-connect" onClick={connectAgent} disabled={connecting}>检查连接</button>}
+        {connected && <button className="agent-connect" onClick={refreshRuntimeInfo} disabled={refreshingInfo}>{refreshingInfo ? "刷新中…" : "刷新服务信息"}</button>}
       </div>
+
+      {connected && (
+        <div className="agent-runtime-card">
+          <div className="agent-runtime-title">
+            <strong>当前模型服务</strong>
+            <span>{runtimeInfo ? new Date(runtimeInfo.checkedAt).toLocaleTimeString() : "读取中"}</span>
+          </div>
+          {runtimeInfo ? (
+            <>
+              <div className="agent-runtime-row">
+                <span>服务商</span>
+                <strong>{runtimeInfo.provider.name}</strong>
+              </div>
+              {runtimeInfo.provider.host && (
+                <div className="agent-runtime-row">
+                  <span>服务地址</span>
+                  <code>{runtimeInfo.provider.host}</code>
+                </div>
+              )}
+              <div className="agent-runtime-row">
+                <span>模型</span>
+                <strong>{runtimeInfo.model.name || "未能识别"}</strong>
+              </div>
+              <div className="agent-runtime-row">
+                <span>Codex 认证</span>
+                <strong>{runtimeInfo.authentication.label}{runtimeInfo.authentication.planType ? " · " + runtimeInfo.authentication.planType : ""}</strong>
+              </div>
+              {runtimeInfo.warnings.length > 0 && (
+                <p className="agent-runtime-warning">{runtimeInfo.warnings.join("；")}</p>
+              )}
+            </>
+          ) : (
+            <p className="agent-runtime-muted">正在读取 Codex 当前配置…</p>
+          )}
+          <p className="agent-runtime-note">认证账户与模型服务可能不同。此处读取的是当前 Codex App Server 配置，不是 ChatGPT 客户端配置。</p>
+        </div>
+      )}
+
       <div className="agent-thread-name">{threadName}{threadId && <span title={threadId}>{threadId.slice(0, 12)}</span>}</div>
       {error && <div className="agent-error">{error}</div>}
       <div className="agent-messages" ref={scrollRef}>
