@@ -120,33 +120,96 @@ pds-workspace/
 
 ## 6. Codex App Server 集成
 
-使用官方 Codex App Server 作为第一阶段 Agent 接口，不通过模拟 ChatGPT 网页或读取非公开认证数据来接入。
+### 6.1 固定技术决策
+
+**PDS 统一通过本机 Codex App Server 使用 Codex Agent，不自行实现 Agent Runtime，也不直接调用模型 API。**
+
+\`\`\`text
+PDS React UI
+    |
+    | HTTP API + SSE
+    v
+PDS Node Server
+    |
+    | JSON-RPC over stdio
+    v
+Codex App Server
+    |
+    | Codex 自己管理模型请求、工具循环和执行
+    v
+用户在 Codex 中配置的模型服务
+\`\`\`
+
+职责边界：
+
+- **PDS**：工作台、Project / Requirement / MDSS 上下文、会话 UI、文件展示、PDS 业务流程。
+- **PDS Node Server**：启动和管理 Codex App Server，转发会话事件，承接 PDS 与 App Server 之间的协议。
+- **Codex**：Agent 执行循环、模型请求、工具调用、命令执行、文件操作、审批、Thread 和 Turn 生命周期。
+- **模型服务**：由用户自己的 Codex 配置决定。可以是官方服务，也可以是 Codex 支持的第三方 Provider 或企业模型网关。
+
+PDS 不区分用户最终使用官方模型还是第三方模型。只要用户本机的 Codex 已配置好且能正常完成 Agent 任务，PDS 就通过同一个 App Server 接口使用它。
+
+### 6.2 模型与 Provider 配置归属
+
+模型供应商配置归 **Codex** 管理，不属于 PDS 的业务配置。
+
+- Codex CLI、Codex IDE 与 App Server 使用 Codex 自身的配置体系；通常用户级配置位于 \`~/.codex/config.toml\`。
+- Codex 支持默认模型和自定义 Provider 配置。第三方 Provider 是否可用，取决于 Codex 当前版本支持的协议、认证方式以及服务端兼容程度。
+- PDS 启动 App Server 时默认沿用当前用户的 Codex 配置和认证环境，不复制、解析或接管 Codex 凭据。
+- 用户如果已经在 **Codex** 中配置了第三方 Provider，PDS 不需要再次配置模型地址或 API Key。
+- 用户仅在 ChatGPT 桌面客户端或其他聊天客户端中配置了第三方模型，并不意味着 Codex 能自动读取该客户端的配置。需要在 Codex 自身配置一次；PDS 不尝试读取其他客户端的私有配置或凭据。
+- 第三方服务标称“OpenAI 兼容”不代表一定兼容 Codex。必须满足 Codex 当前版本要求的 API 协议、流式响应、工具调用和认证约定，并通过实际 Agent 任务验证。
+
+**PDS 第一阶段不开发模型供应商管理功能**，具体包括：
+
+- 不增加模型 Provider / Base URL / API Key 配置页面。
+- 不保存或转发模型 API Key。
+- 不自行维护模型列表、模型路由或模型调用逻辑。
+- 不实现自己的工具调用循环、文件操作 Agent 或审批引擎。
+- 不因模型供应商不同而分叉 Agent 代码路径。
+
+模型选择遵循 Codex 的默认模型和配置。除非后续产品需求明确要求在 PDS 内切换模型，第一阶段不增加独立模型选择器。
+
+### 6.3 为什么选择 App Server，而不是自己实现或优先使用 SDK
+
+PDS 的核心交互是持续会话工作台，需要创建/恢复 Thread、连续 Turn、实时事件、中断和审批。因此第一阶段选择 **Codex App Server**：
+
+- 它提供面向自定义客户端的 JSON-RPC 接口。
+- PDS 可以控制 Thread / Turn 生命周期并订阅流式事件。
+- PDS 可以呈现 Codex 发起的审批请求。
+- Codex 继续负责模型请求、Agent 执行循环和本地工具能力。
+
+Codex SDK 适合更直接的脚本化或自动化任务封装；它不是要求 PDS 自己重新实现 Agent 的理由。除非后续发现 App Server 无法满足明确需求，否则不同时维护 SDK 和 App Server 两套接入。
+
+### 6.4 Node 服务集成职责
 
 Node 服务负责：
 
-1. 启动并监控 codex app-server 子进程。
+1. 启动并监控 \`codex app-server --listen stdio://\` 子进程。
 2. 按官方协议完成初始化。
-3. 创建或恢复 Thread。
-4. 向 Thread 发起 Turn，并接收流式事件。
-5. 将消息、执行状态和审批请求转换为 PDS 前端事件。
+3. 创建、恢复和管理 Thread。
+4. 发起 Turn，接收并转发流式事件。
+5. 将 Codex 的审批请求映射到 PDS UI，并按对应请求协议回复。
 6. 支持中断执行和应用重启后的会话恢复。
 7. 将工作目录和执行权限限制在用户授权范围内。
 
-通信初期使用 JSON-RPC over stdio。前端与 Node 服务之间使用 HTTP API 和 SSE 转发事件。
+通信使用 JSON-RPC over stdio；前端与 Node 服务之间使用 HTTP API 和 SSE。
 
 安全与权限要求：
 
-- 使用 Codex 官方支持的登录和认证流程。
-- 不复制、解析或上传用户的 Codex 凭据。
-- 对文件修改、命令执行等需要审批的操作，保留 Codex 的审批机制，并在 PDS 中清楚呈现。
+- 使用 Codex 自身支持的认证和 Provider 配置流程。
+- 不复制、解析、上传或代管用户的 Codex 凭据及模型密钥。
+- 保留 Codex 的沙箱与审批机制，不自行绕过权限策略。
 - 不默认向 Agent 授予整个磁盘的访问权限。
+- 对不同类型的服务端审批请求，必须按各自官方参数结构处理；不得将权限审批、命令审批和文件变更审批混用同一种响应结构。
 - 进程异常退出时向前端报告明确状态，允许用户恢复或重新发起会话。
 
 官方参考：
-- Codex App Server：<https://learn.chatgpt.com/docs/app-server>
-- Codex SDK：<https://developers.openai.com/codex/sdk/>
 
-App Server 是面向自定义客户端深度集成的接口；SDK 更偏向脚本化和自动化任务。PDS 需要呈现持续对话、流式事件和审批，因此优先采用 App Server。
+- Codex App Server：<https://developers.openai.com/codex/app-server>
+- Codex 配置文件：<https://developers.openai.com/codex/config>
+- Codex SDK：<https://developers.openai.com/codex/sdk/>
+- Codex 自定义 Provider 配置：<https://developers.openai.com/codex/config-advanced>
 
 ## 7. 第一阶段模块边界
 
@@ -220,7 +283,7 @@ App Server 是面向自定义客户端深度集成的接口；SDK 更偏向脚�
 DEV-03 实施约定：
 
 - 服务端模块：`apps/server/src/agent.ts`，由 Hono 主服务挂载到 `/api/agent`。
-- 启动命令：`CODEX_BIN`（默认 `codex`）+ `app-server --listen stdio://`；认证沿用用户本机 Codex CLI 登录状态。
+- 启动命令：`CODEX_BIN`（默认 `codex`）+ `app-server --listen stdio://`；沿用当前用户的 Codex 配置和认证。官方账号登录与第三方 Provider 的配置均由 Codex 自身负责，PDS 不要求必须使用官方模型。
 - RPC：每条连接执行一次 `initialize`，收到响应后发送 `initialized`；客户端请求 ID 使用独立前缀，避免与服务端发起的审批请求 ID 冲突。
 - Thread：当前保存最近使用的 Thread ID，重连时使用 `thread/resume`；新对话使用 `thread/start`。
 - Turn：消息使用 `turn/start`，中断使用 `turn/interrupt`；Agent 消息增量通过 SSE 转发。
@@ -228,8 +291,10 @@ DEV-03 实施约定：
 - 沙箱：Thread 使用工作区根目录作为 `cwd`，配置 `workspace-write` 与 `on-request`；DEV-04 再将 cwd 收敛到当前 Project。
 - 会话元数据：保存在 `PDS_DATA_DIR`（默认用户主目录下的 `.pds/agent-state.json`），不存储消息正文或 Codex 凭据。历史从 App Server Thread 读取。
 - 本阶段暂不注入 Project / Requirement / MDSS 上下文，不触发产物生成。
+- PDS 不提供模型 Provider 配置页面；新建 Thread 默认使用 Codex 当前配置的默认模型。用户更换 Codex 默认模型或 Provider 后，新建的 Thread 应遵循 Codex 的配置行为。
+- 当前 PDS 不读取 ChatGPT 桌面客户端或其他聊天客户端的配置。第三方模型若只配置在其他客户端中，用户需要先将同一服务配置到 Codex；配置成功后 PDS 无需额外适配。
 
-当前实现状态：代码已提交，**尚未在用户本机使用真实 Codex CLI 完成联调**。本机验收时需安装并登录 Codex CLI，启动 PDS 后在 AI 助手中连接 Codex，完成连续对话、中断、审批和重启恢复验证。未完成本机验证前，不标记 DEV-03 验收通过。
+当前实现状态：代码已提交，**尚未在用户本机完成真实 Codex CLI / App Server 联调**。验收时不应把“安装 CLI”误解为“必须购买或登录官方模型套餐”：用户可使用自己已配置且 Codex 兼容的 Provider。至少验证连接、连续对话、文件读取/修改、审批和重启恢复。第三方 Provider 还需单独验证真实工具调用任务；仅能返回普通文本不代表 Agent 能力可用。未完成本机验证前，不标记 DEV-03 验收通过。
 
 ### DEV-04：端到端需求产物闭环
 
