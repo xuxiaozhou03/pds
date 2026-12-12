@@ -217,6 +217,20 @@ App Server 是面向自定义客户端深度集成的接口；SDK 更偏向脚�
 - 页面刷新不导致服务端 Agent 会话丢失。
 - 服务重启后可以恢复已有 Thread（以官方协议实际支持能力为准）。
 
+DEV-03 实施约定：
+
+- 服务端模块：`apps/server/src/agent.ts`，由 Hono 主服务挂载到 `/api/agent`。
+- 启动命令：`CODEX_BIN`（默认 `codex`）+ `app-server --listen stdio://`；认证沿用用户本机 Codex CLI 登录状态。
+- RPC：每条连接执行一次 `initialize`，收到响应后发送 `initialized`；客户端请求 ID 使用独立前缀，避免与服务端发起的审批请求 ID 冲突。
+- Thread：当前保存最近使用的 Thread ID，重连时使用 `thread/resume`；新对话使用 `thread/start`。
+- Turn：消息使用 `turn/start`，中断使用 `turn/interrupt`；Agent 消息增量通过 SSE 转发。
+- 审批：命令执行和文件变更请求以内嵌卡片呈现，用户选择后将决定回复给 App Server。PDS 不自行批准或绕过 Codex 权限策略。
+- 沙箱：Thread 使用工作区根目录作为 `cwd`，配置 `workspace-write` 与 `on-request`；DEV-04 再将 cwd 收敛到当前 Project。
+- 会话元数据：保存在 `PDS_DATA_DIR`（默认用户主目录下的 `.pds/agent-state.json`），不存储消息正文或 Codex 凭据。历史从 App Server Thread 读取。
+- 本阶段暂不注入 Project / Requirement / MDSS 上下文，不触发产物生成。
+
+当前实现状态：代码已提交，**尚未在用户本机使用真实 Codex CLI 完成联调**。本机验收时需安装并登录 Codex CLI，启动 PDS 后在 AI 助手中连接 Codex，完成连续对话、中断、审批和重启恢复验证。未完成本机验证前，不标记 DEV-03 验收通过。
+
 ### DEV-04：端到端需求产物闭环
 
 需求：
