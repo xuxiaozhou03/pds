@@ -5,6 +5,7 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { getRequirementSandbox, getRequirementWorkflow } from "./workflow";
+import { createAgentTask, listAgentTasks, resolveDomainTask, updateAgentTask, type AgentTaskDefinition } from "./tasks";
 
 type RpcMessage = {
   id?: string | number;
@@ -47,6 +48,7 @@ let initialized = false;
 let connecting: Promise<void> | null = null;
 let requestId = 0;
 let activeTurnId: string | null = null;
+let activeTaskId: string | null = null;
 let lastError: string | null = null;
 let outputBuffer = "";
 let savedThreadId: string | null = null;
@@ -120,7 +122,7 @@ async function collectMdssFiles(): Promise<string[]> {
   await visit(root, "design-systems/mdss", 0);
   return result;
 }
-async function buildAgentMessage(text: string, projectPath?: string, requirementPath?: string): Promise<string> {
+async function buildAgentMessage(text: string, projectPath?: string, requirementPath?: string, task?: AgentTaskDefinition): Promise<string> {
   const validProject = isSafeContextPath(projectPath) && projectPath.split("/").length === 2 ? projectPath : undefined;
   const validRequirement = validProject && isSafeContextPath(requirementPath, validProject) && requirementPath.split("/").length === 4 ? requirementPath : undefined;
   const files: string[] = [];
@@ -177,7 +179,7 @@ async function buildAgentMessage(text: string, projectPath?: string, requirement
       : "\n\n当前 Requirement 工作流状态无法读取，本轮按只读方式处理。";
   }
   const contextText = files.join("\n\n").slice(0, 48_000);
-  return instructions + workflowGuidance + (contextText ? "\n\n## 当前项目与 MDSS 文件内容\n" + contextText : "\n\n当前没有可读取的项目或 MDSS 文件内容。") + "\n\n## 用户本轮消息\n" + text;
+  return instructions + workflowGuidance + (task ? "\n\n## PDS 领域任务\n任务 ID：" + task.id + "\n任务名称：" + task.label + "\n" + task.instruction : "") + (contextText ? "\n\n## 当前项目与 MDSS 文件内容\n" + contextText : "\n\n当前没有可读取的项目或 MDSS 文件内容。") + "\n\n## 用户本轮消息\n" + text;
 }
 
 function emit(type: string, data: unknown) {
@@ -260,9 +262,21 @@ function handleMessage(message: RpcMessage) {
       emit("turn/started", params);
     } else if (message.method === "turn/completed") {
       activeTurnId = null;
+      if (activeTaskId) {
+        const turn = record(params.turn);
+        const status = turn.status === "interrupted" ? "interrupted" : turn.status === "failed" ? "failed" : "completed";
+        const taskId = activeTaskId;
+        activeTaskId = null;
+        void updateAgentTask(taskId, status).then((task) => { if (task) emit("task/updated", task); }).catch((error) => emit("task/error", { taskId, message: String(error) }));
+      }
       emit("turn/completed", params);
     } else if (message.method === "error") {
       const error = params.error as { message?: string } | undefined;
+      if (activeTaskId) {
+        const taskId = activeTaskId;
+        activeTaskId = null;
+        void updateAgentTask(taskId, "failed", error?.message ?? "Codex reported an error").then((task) => { if (task) emit("task/updated", task); }).catch(() => undefined);
+      }
       emit("agent/error", { message: error?.message ?? "Codex reported an error", ...params });
     } else {
       emit(message.method, params);
@@ -583,6 +597,7 @@ router.post("/threads/resume", async (c) => {
 });
 
 router.post("/messages", async (c) => {
+  let createdTaskId: string | null = null;
   try {
     const body = await c.req.json<{ text?: string; projectPath?: string; requirementPath?: string }>();
     const text = body.text?.trim();
@@ -596,18 +611,58 @@ router.post("/messages", async (c) => {
     const knownThread = savedThreads.find((item) => item.threadId === thread.threadId);
     if (knownThread) { knownThread.name = savedThreadName; knownThread.updatedAt = new Date().toISOString(); savedThreads = [knownThread, ...savedThreads.filter((item) => item.threadId !== knownThread.threadId)]; }
     await saveState();
-    const agentMessage = await buildAgentMessage(text, body.projectPath, body.requirementPath);
-    const sandboxPolicy = await getRequirementSandbox(body.requirementPath, workspaceRoot);
+    const taskDefinition = resolveDomainTask(text);
+    let requirementPhase: string | null = null;
+    if (taskDefinition) {
+      if (!validProject || !validRequirement) return c.json({ error: "这项操作需要先选择一个已确认的 Requirement。" }, 409);
+      const workflow = await getRequirementWorkflow(validRequirement, workspaceRoot);
+      requirementPhase = workflow.phase;
+      if (!taskDefinition.allowedPhases.includes(workflow.phase)) {
+        return c.json({ error: "当前 Requirement 处于「" + workflow.phase + "」阶段，不能执行「" + taskDefinition.label + "」。" }, 409);
+      }
+    }
+    const agentMessage = await buildAgentMessage(text, body.projectPath, body.requirementPath, taskDefinition ?? undefined);
+    const baseSandbox = await getRequirementSandbox(body.requirementPath, workspaceRoot);
+    const sandboxPolicy = taskDefinition?.access === "read"
+      ? { type: "readOnly" as const, networkAccess: false as const }
+      : baseSandbox;
+    if (taskDefinition && validProject && validRequirement) {
+      const task = await createAgentTask({
+        taskId: taskDefinition.id,
+        label: taskDefinition.label,
+        threadId: thread.threadId,
+        projectPath: validProject,
+        requirementPath: validRequirement,
+        input: text,
+      });
+      createdTaskId = task.id;
+      activeTaskId = task.id;
+      emit("task/updated", task);
+    }
     const result = await rpc("turn/start", {
       threadId: thread.threadId,
       input: [{ type: "text", text: agentMessage }],
       sandboxPolicy,
     });
     activeTurnId = result.turn?.id ?? activeTurnId;
-    emit("message/accepted", { threadId: thread.threadId, turnId: activeTurnId });
-    return c.json({ accepted: true, threadId: thread.threadId, turnId: activeTurnId });
+    emit("message/accepted", { threadId: thread.threadId, turnId: activeTurnId, taskId: createdTaskId, taskPhase: requirementPhase });
+    return c.json({ accepted: true, threadId: thread.threadId, turnId: activeTurnId, taskId: createdTaskId, task: taskDefinition?.id ?? null });
   } catch (error) {
+    if (createdTaskId) {
+      const task = await updateAgentTask(createdTaskId, "failed", error instanceof Error ? error.message : String(error)).catch(() => null);
+      activeTaskId = null;
+      if (task) emit("task/updated", task);
+    }
     return c.json({ error: error instanceof Error ? error.message : String(error) }, 503);
+  }
+});
+
+router.get("/tasks", async (c) => {
+  try {
+    const threadId = c.req.query("threadId");
+    return c.json({ tasks: await listAgentTasks(threadId) });
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : String(error) }, 500);
   }
 });
 
