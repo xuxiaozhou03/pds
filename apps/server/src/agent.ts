@@ -617,7 +617,7 @@ router.post("/messages", async (c) => {
       if (!validProject || !validRequirement) return c.json({ error: "这项操作需要先选择一个已确认的 Requirement。" }, 409);
       const workflow = await getRequirementWorkflow(validRequirement, workspaceRoot);
       requirementPhase = workflow.phase;
-      if (!taskDefinition.allowedPhases.includes(workflow.phase)) {
+      if (workflow.phase === "completed" || !taskDefinition.allowedPhases.includes(workflow.phase)) {
         return c.json({ error: "当前 Requirement 处于「" + workflow.phase + "」阶段，不能执行「" + taskDefinition.label + "」。" }, 409);
       }
     }
