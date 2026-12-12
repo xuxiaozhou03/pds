@@ -52,6 +52,59 @@ let savedThreadId: string | null = null;
 let savedThreadName = "新对话";
 let runtimeInfo: RuntimeInfo | null = null;
 
+function isSafeContextPath(value: unknown, projectPath?: string): value is string {
+  if (typeof value !== "string" || value.startsWith("/") || value.includes("..") || value.includes("\\\\")) return false;
+  const parts = value.split("/");
+  if (parts.some((part) => !part || part.startsWith("."))) return false;
+  if (parts[0] !== "projects" || parts.length < 2) return false;
+  return !projectPath || value.startsWith(projectPath + "/requirements/");
+}
+
+async function readContextFile(relativePath: string, limit = 12000): Promise<string | null> {
+  const parts = relativePath.split("/");
+  let current = workspaceRoot;
+  try {
+    for (const part of parts) {
+      current = path.join(current, part);
+      if ((await fs.lstat(current)).isSymbolicLink()) return null;
+    }
+    const stat = await fs.stat(current);
+    if (!stat.isFile() || stat.size > limit) return null;
+    return await fs.readFile(current, "utf8");
+  } catch { return null; }
+}
+
+async function buildAgentMessage(text: string, projectPath?: string, requirementPath?: string): Promise<string> {
+  const validProject = isSafeContextPath(projectPath) && projectPath.split("/").length === 2 ? projectPath : undefined;
+  const validRequirement = validProject && isSafeContextPath(requirementPath, validProject) && requirementPath.split("/").length === 4 ? requirementPath : undefined;
+  const files: string[] = [];
+  if (validProject) {
+    const content = await readContextFile(validProject + "/project.md");
+    if (content) files.push("### " + validProject + "/project.md\n" + content);
+  }
+  if (validRequirement) {
+    for (const name of ["requirement.md", "PRD.md", "prototype/index.html", "prototype/styles.css"]) {
+      const content = await readContextFile(validRequirement + "/" + name, 18000);
+      if (content) files.push("### " + validRequirement + "/" + name + "\n" + content);
+    }
+  }
+  for (const name of ["AGENTS.md", "README.md", "DESIGN.md", "docs/README.md"]) {
+    const content = await readContextFile("design-systems/mdss/" + name, 10000);
+    if (content) files.push("### design-systems/mdss/" + name + "\n" + content);
+  }
+  const instructions = [
+    "你正在 PDS（Product Design Studio）中协助产品经理。工作区根目录为：" + workspaceRoot,
+    "当前 Project：" + (validProject || "未选择") + "；当前 Requirement：" + (validRequirement || "未选择"),
+    "本地工作区文件是唯一真实数据源。创建或修改产物时必须写入真实文件，不要只在回复中展示代码。",
+    "空工作区中用户要求创建项目时，根据用户输入创建 projects/<英文slug>/project.md，并在 requirements/<英文slug>/ 下创建 requirement.md；需要时创建 PRD.md 和 prototype/index.html，不要求用户先手动建目录。",
+    "已有 Project / Requirement 上下文时优先在当前目录维护，不要擅自新建另一个项目或需求。PRD 与原型可以独立创建和修改。",
+    "原型资源使用 prototype/ 内相对路径，保证本地预览可加载。",
+    "只遵循本轮实际提供的 MDSS 规则；如果没有提供 MDSS 内容，不要虚构设计令牌或组件。",
+    "完成后列出实际写入的工作区相对路径和变更摘要。"
+  ].join("\n");
+  return instructions + (files.length ? "\n\n## 当前项目与 MDSS 文件内容\n" + files.join("\n\n") : "\n\n当前没有可读取的项目或 MDSS 文件内容。") + "\n\n## 用户本轮消息\n" + text;
+}
+
 function emit(type: string, data: unknown) {
   const event = { type, data, at: new Date().toISOString() };
   for (const subscriber of subscribers) subscriber(event);
@@ -398,14 +451,15 @@ router.post("/threads/resume", async (c) => {
 
 router.post("/messages", async (c) => {
   try {
-    const body = await c.req.json<{ text?: string }>();
+    const body = await c.req.json<{ text?: string; projectPath?: string; requirementPath?: string }>();
     const text = body.text?.trim();
     if (!text) return c.json({ error: "消息不能为空" }, 400);
     if (text.length > 20_000) return c.json({ error: "消息不能超过 20000 个字符" }, 400);
     const thread = await ensureThread();
+    const agentMessage = await buildAgentMessage(text, body.projectPath, body.requirementPath);
     const result = await rpc("turn/start", {
       threadId: thread.threadId,
-      input: [{ type: "text", text }],
+      input: [{ type: "text", text: agentMessage }],
     });
     activeTurnId = result.turn?.id ?? activeTurnId;
     emit("message/accepted", { threadId: thread.threadId, turnId: activeTurnId });
