@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server";
 import { Hono, type Context } from "hono";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import agentRouter from "./agent";
 
 type FileNode = {
   name: string;
@@ -217,6 +218,8 @@ app.get("/api/workspace/preview/*", async (c) => {
     return c.text(message, message === "File not found" ? 404 : 400);
   }
 });
+
+app.route("/api/agent", agentRouter);
 
 const port = Number(process.env.PDS_PORT ?? 4310);
 const hostname = "127.0.0.1";
