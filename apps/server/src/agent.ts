@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { ensureRequirementDraft, getRequirementSandbox, getRequirementWorkflow } from "./workflow";
 
 type RpcMessage = {
   id?: string | number;
@@ -157,8 +158,26 @@ async function buildAgentMessage(text: string, projectPath?: string, requirement
     "只遵循本轮实际提供的 MDSS 规则；如果没有提供 MDSS 内容，不要虚构设计令牌或组件。",
     "完成后列出实际写入的工作区相对路径和变更摘要。"
   ].join("\n");
+  let workflowGuidance = "";
+  if (!validRequirement) {
+    workflowGuidance = [
+      "",
+      "当前没有选中已确认的 Requirement，处于需求探索阶段。PDS 会以 read-only 沙箱执行本轮任务，任何文件写入都会被系统级沙箱阻止。",
+      "当你认为信息已经足够时，先用自然语言展示需求概要，然后在回复末尾附加且只附加一个 \`pds-requirement-proposal\` JSON 代码块，字段必须为 title、goal、targetUsers、problem、scenarios、features、rules、exclusions、openQuestions；其中列表字段必须是字符串数组。",
+      "代码块格式示例：",
+      "\`\`\`pds-requirement-proposal",
+      "{\"title\":\"用户管理\",\"goal\":\"管理后台用户\",\"targetUsers\":[\"系统管理员\"],\"problem\":\"缺少统一用户管理入口\",\"scenarios\":[\"查询用户\"],\"features\":[\"创建用户\",\"编辑用户\"],\"rules\":[\"禁用用户不能登录\"],\"exclusions\":[],\"openQuestions\":[]}",
+      "\`\`\`",
+      "只有用户在 PDS 界面点击「确认需求并创建」后，PDS 才会创建 Requirement 目录和 requirement.md。用户在对话中说‘确认’不构成写入授权；继续通过对话澄清时，应更新概要。"
+    ].join("\n");
+  } else {
+    const workflow = await getRequirementWorkflow(validRequirement, workspaceRoot).catch(() => null);
+    workflowGuidance = workflow
+      ? "\n\n当前 PDS Requirement 工作流阶段：" + workflow.phase + "。仅当阶段为 design、review 或 completed 时允许写入；阶段状态由 PDS 服务端控制。"
+      : "\n\n当前 Requirement 工作流状态无法读取，本轮按只读方式处理。";
+  }
   const contextText = files.join("\n\n").slice(0, 48_000);
-  return instructions + (contextText ? "\n\n## 当前项目与 MDSS 文件内容\n" + contextText : "\n\n当前没有可读取的项目或 MDSS 文件内容。") + "\n\n## 用户本轮消息\n" + text;
+  return instructions + workflowGuidance + (contextText ? "\n\n## 当前项目与 MDSS 文件内容\n" + contextText : "\n\n当前没有可读取的项目或 MDSS 文件内容。") + "\n\n## 用户本轮消息\n" + text;
 }
 
 function emit(type: string, data: unknown) {
@@ -570,14 +589,18 @@ router.post("/messages", async (c) => {
     if (!text) return c.json({ error: "消息不能为空" }, 400);
     if (text.length > 20_000) return c.json({ error: "消息不能超过 20000 个字符" }, 400);
     const thread = await ensureThread();
+    const validProject = typeof body.projectPath === "string" && isSafeContextPath(body.projectPath) && body.projectPath.split("/").length === 2;
+    if (!body.requirementPath && validProject) await ensureRequirementDraft(thread.threadId, body.projectPath!);
     if (savedThreadName === "新对话") savedThreadName = text.replace(/\s+/g, " ").slice(0, 32) || "新对话";
     const knownThread = savedThreads.find((item) => item.threadId === thread.threadId);
     if (knownThread) { knownThread.name = savedThreadName; knownThread.updatedAt = new Date().toISOString(); savedThreads = [knownThread, ...savedThreads.filter((item) => item.threadId !== knownThread.threadId)]; }
     await saveState();
     const agentMessage = await buildAgentMessage(text, body.projectPath, body.requirementPath);
+    const sandboxPolicy = await getRequirementSandbox(body.requirementPath, workspaceRoot);
     const result = await rpc("turn/start", {
       threadId: thread.threadId,
       input: [{ type: "text", text: agentMessage }],
+      sandboxPolicy,
     });
     activeTurnId = result.turn?.id ?? activeTurnId;
     emit("message/accepted", { threadId: thread.threadId, turnId: activeTurnId });
