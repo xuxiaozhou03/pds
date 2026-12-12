@@ -160,7 +160,7 @@ async function buildAgentMessage(text: string, projectPath?: string, requirement
   ].join("\n");
   let workflowGuidance = "";
   if (!validProject) {
-    workflowGuidance = "\\n\\n当前没有选中的 Project。请先询问用户选择或创建 Project；不要生成需求提案标记，也不要创建或修改任何文件。";
+    workflowGuidance = "\n\n当前没有选中的 Project。请先询问用户选择或创建 Project；不要生成需求提案标记，也不要创建或修改任何文件。";
   } else if (!validRequirement) {
     workflowGuidance = [
       "",
