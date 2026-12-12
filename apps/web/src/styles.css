@@ -49,7 +49,8 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .artifact-panel { min-width: 0; display: flex; flex-direction: column; background: #f8f9fb; }
 .tabs-bar { height: 56px; flex-shrink: 0; background: #fff; border-bottom: 1px solid #e8eaf0; display: flex; align-items: center; padding: 0 18px; gap: 5px; }
 .artifact-tabs { display: flex; align-items: center; gap: 5px; }
-.tab { color: #7d8391; padding: 8px 12px; border-radius: 6px; font-size: 12px; }
+.tab { border: 0; background: transparent; color: #7d8391; padding: 8px 12px; border-radius: 6px; font-size: 12px; cursor: pointer; }
+.tab:disabled { opacity: .35; cursor: not-allowed; }
 .tab.active { background: #f0efff; color: #554bd7; font-weight: 650; }
 .toolbar { margin-left: auto; }
 .refresh-content { border: 1px solid #e8eaf0; border-radius: 6px; background: #fff; padding: 7px 10px; color: #626979; font-size: 11px; cursor: pointer; }
