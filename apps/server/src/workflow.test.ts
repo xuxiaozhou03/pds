@@ -9,6 +9,7 @@ const workspaceRoot = path.join(root, "workspace");
 process.env.PDS_DATA_DIR = path.join(root, "data");
 await mkdir(path.join(workspaceRoot, "projects", "demo", "requirements"), { recursive: true });
 const workflow = await import("./workflow");
+let confirmedRequirementPath = "";
 
 test("requirement exploration requires explicit confirmation before creation", async () => {
   const threadId = "thread-test-1";
@@ -32,14 +33,15 @@ test("requirement exploration requires explicit confirmation before creation", a
 
   const result = await workflow.confirmRequirementDraft(threadId, workspaceRoot);
   assert.equal(result.phase, "design");
-  assert.equal(result.requirementPath, "projects/demo/requirements/yong-hu-guan-li");
+  assert.match(result.requirementPath, /^projects\/demo\/requirements\/requirement-[a-z0-9]+$/);
+  confirmedRequirementPath = result.requirementPath;
   const requirementText = await readFile(path.join(workspaceRoot, result.requirementPath, "requirement.md"), "utf8");
   assert.match(requirementText, /# 用户管理/);
   assert.equal(await workflow.getRequirementDraft(threadId), null);
 });
 
 test("workflow transitions control the active Requirement write scope", async () => {
-  const requirementPath = "projects/demo/requirements/yong-hu-guan-li";
+  const requirementPath = confirmedRequirementPath;
   const initial = await workflow.getRequirementWorkflow(requirementPath, workspaceRoot);
   assert.equal(initial.phase, "design");
 
