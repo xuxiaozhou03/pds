@@ -19,8 +19,13 @@ function parseRequirementProposal(value: string): RequirementSummary | null {
     return { title: raw.title, goal: raw.goal, problem: raw.problem, targetUsers: list(raw.targetUsers), scenarios: list(raw.scenarios), features: list(raw.features), rules: list(raw.rules), exclusions: list(raw.exclusions), openQuestions: list(raw.openQuestions) };
   } catch { return null; }
 }
+function hasRequirementExplorationMarker(value: string) {
+  return /```pds-requirement-exploration\s*active\s*```/i.test(value);
+}
 function hideProposalBlock(value: string) {
-  return value.replace(/```pds-requirement-proposal\s*[\s\S]*?```/i, "\n\n（需求概要已整理，请在下方确认。）");
+  return value
+    .replace(/```pds-requirement-proposal\s*[\s\S]*?```/i, "\n\n（需求概要已整理，请在下方确认。）")
+    .replace(/```pds-requirement-exploration\s*[\s\S]*?```/i, "\n\n（已进入需求探索。）");
 }
 
 type RuntimeInfo = {
