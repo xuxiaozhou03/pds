@@ -544,7 +544,7 @@ router.post("/messages", async (c) => {
     if (!text) return c.json({ error: "消息不能为空" }, 400);
     if (text.length > 20_000) return c.json({ error: "消息不能超过 20000 个字符" }, 400);
     const thread = await ensureThread();
-    if (savedThreadName === "新对话") savedThreadName = text.replace(/\\s+/g, " ").slice(0, 32) || "新对话";
+    if (savedThreadName === "新对话") savedThreadName = text.replace(/\s+/g, " ").slice(0, 32) || "新对话";
     const knownThread = savedThreads.find((item) => item.threadId === thread.threadId);
     if (knownThread) { knownThread.name = savedThreadName; knownThread.updatedAt = new Date().toISOString(); savedThreads = [knownThread, ...savedThreads.filter((item) => item.threadId !== knownThread.threadId)]; }
     await saveState();
