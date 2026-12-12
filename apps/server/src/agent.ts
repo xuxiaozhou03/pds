@@ -1,0 +1,328 @@
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { createInterface } from "node:readline";
+import { Hono } from "hono";
+import { promises as fs } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+type RpcMessage = {
+  id?: string | number;
+  method?: string;
+  params?: Record<string, unknown>;
+  result?: unknown;
+  error?: { message?: string; code?: number };
+};
+type PendingRequest = { resolve: (value: any) => void; reject: (error: Error) => void };
+type AgentEvent = { type: string; data: unknown; at: string };
+
+const router = new Hono();
+const dataDir = path.resolve(process.env.PDS_DATA_DIR ?? path.join(os.homedir(), ".pds"));
+const stateFile = path.join(dataDir, "agent-state.json");
+const workspaceRoot = path.resolve(process.env.PDS_WORKSPACE ?? path.join(process.cwd(), ".pds-workspace"));
+const subscribers = new Set<(event: AgentEvent) => void>();
+const pending = new Map<string | number, PendingRequest>();
+const approvals = new Map<string | number, { method: string; params: Record<string, unknown> }>();
+let child: ChildProcessWithoutNullStreams | null = null;
+let initialized = false;
+let connecting: Promise<void> | null = null;
+let requestId = 0;
+let activeTurnId: string | null = null;
+let lastError: string | null = null;
+let outputBuffer = "";
+let savedThreadId: string | null = null;
+let savedThreadName = "新对话";
+
+function emit(type: string, data: unknown) {
+  const event = { type, data, at: new Date().toISOString() };
+  for (const subscriber of subscribers) subscriber(event);
+}
+
+async function loadState() {
+  try {
+    const state = JSON.parse(await fs.readFile(stateFile, "utf8")) as { threadId?: string; threadName?: string };
+    savedThreadId = state.threadId ?? null;
+    savedThreadName = state.threadName ?? "新对话";
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      console.warn("Unable to read PDS Agent state:", error);
+    }
+  }
+}
+
+async function saveState() {
+  await fs.mkdir(dataDir, { recursive: true });
+  await fs.writeFile(stateFile, JSON.stringify({ threadId: savedThreadId, threadName: savedThreadName }, null, 2), "utf8");
+}
+
+function send(message: Record<string, unknown>) {
+  if (!child || child.killed || !child.stdin.writable) throw new Error("Codex App Server is not connected");
+  child.stdin.write(`${JSON.stringify(message)}\n`);
+}
+
+function rpc(method: string, params: Record<string, unknown> = {}) {
+  const id = ++requestId;
+  return new Promise<any>((resolve, reject) => {
+    pending.set(id, { resolve, reject });
+    try {
+      send({ id, method, params });
+    } catch (error) {
+      pending.delete(id);
+      reject(error instanceof Error ? error : new Error(String(error)));
+    }
+  });
+}
+
+function resolveServerRequest(message: RpcMessage) {
+  if (message.id === undefined || !message.method) return false;
+  const params = message.params ?? {};
+  const method = message.method;
+  if (
+    method === "item/commandExecution/requestApproval" ||
+    method === "item/fileChange/requestApproval" ||
+    method === "item/permissions/requestApproval"
+  ) {
+    approvals.set(message.id, { method, params });
+    emit("approval/requested", { requestId: message.id, method, ...params });
+    return true;
+  }
+  emit("agent/server-request", { requestId: message.id, method, params });
+  return true;
+}
+
+function handleMessage(message: RpcMessage) {
+  if (message.id !== undefined && pending.has(message.id)) {
+    const request = pending.get(message.id)!;
+    pending.delete(message.id);
+    if (message.error) request.reject(new Error(message.error.message ?? "Codex request failed"));
+    else request.resolve(message.result);
+    return;
+  }
+  if (message.method && message.id !== undefined) {
+    resolveServerRequest(message);
+    return;
+  }
+  if (message.method) {
+    const params = message.params ?? {};
+    if (message.method === "turn/started") {
+      activeTurnId = String((params.turn as { id?: string } | undefined)?.id ?? "") || activeTurnId;
+      emit("turn/started", params);
+    } else if (message.method === "turn/completed") {
+      activeTurnId = null;
+      emit("turn/completed", params);
+    } else if (message.method === "error") {
+      const error = params.error as { message?: string } | undefined;
+      emit("agent/error", { message: error?.message ?? "Codex reported an error", ...params });
+    } else {
+      emit(message.method, params);
+    }
+  }
+}
+
+function stopProcess(reason: string) {
+  initialized = false;
+  child = null;
+  activeTurnId = null;
+  lastError = reason;
+  for (const [id, request] of pending) {
+    request.reject(new Error(reason));
+    pending.delete(id);
+  }
+  emit("connection/closed", { error: reason });
+}
+
+async function connect() {
+  if (initialized && child && !child.killed) return;
+  if (connecting) return connecting;
+  connecting = (async () => {
+    await loadState();
+    const process = spawn(process.env.CODEX_BIN ?? "codex", ["app-server", "--listen", "stdio://"], {
+      cwd: workspaceRoot,
+      stdio: ["pipe", "pipe", "pipe"],
+      env: process.env,
+    });
+    child = process;
+    lastError = null;
+    outputBuffer = "";
+    const lines = createInterface({ input: process.stdout });
+    lines.on("line", (line) => {
+      try {
+        handleMessage(JSON.parse(line) as RpcMessage);
+      } catch {
+        emit("agent/log", { level: "warn", message: "Received an invalid App Server message" });
+      }
+    });
+    process.stderr.on("data", (chunk: Buffer) => {
+      const text = chunk.toString();
+      outputBuffer = (outputBuffer + text).slice(-4000);
+      emit("agent/log", { level: "info", message: text.trim() });
+    });
+    process.on("error", (error) => stopProcess(error.message));
+    process.on("exit", (code, signal) => {
+      lines.close();
+      stopProcess(`Codex App Server exited (code=${code ?? "null"}, signal=${signal ?? "none"})${outputBuffer ? `: ${outputBuffer.trim().slice(-1000)}` : ""}`);
+    });
+    try {
+      await rpc("initialize", {
+        clientInfo: { name: "pds", title: "PDS", version: "0.1.0" },
+      });
+      send({ method: "initialized", params: {} });
+      initialized = true;
+      if (savedThreadId) {
+        try {
+          await rpc("thread/resume", { threadId: savedThreadId, excludeTurns: true });
+          emit("thread/resumed", { threadId: savedThreadId, name: savedThreadName });
+        } catch (error) {
+          emit("thread/resume-failed", { threadId: savedThreadId, message: error instanceof Error ? error.message : String(error) });
+        }
+      }
+      emit("connection/ready", { threadId: savedThreadId, threadName: savedThreadName });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      lastError = message;
+      process.kill();
+      throw new Error(message.includes("ENOENT") ? "找不到 codex 命令。请先安装 Codex CLI 并完成官方登录。" : message);
+    }
+  })().finally(() => { connecting = null; });
+  return connecting;
+}
+
+async function createThread() {
+  await connect();
+  const result = await rpc("thread/start", {
+    cwd: workspaceRoot,
+    approvalPolicy: "on-request",
+    sandbox: "workspace-write",
+    serviceName: "pds",
+  });
+  savedThreadId = result.thread.id as string;
+  savedThreadName = (result.thread.name as string | undefined) ?? "新对话";
+  activeTurnId = null;
+  await saveState();
+  emit("thread/started", { threadId: savedThreadId, name: savedThreadName });
+  return { threadId: savedThreadId, name: savedThreadName };
+}
+
+async function ensureThread() {
+  await connect();
+  if (!savedThreadId) return createThread();
+  return { threadId: savedThreadId, name: savedThreadName };
+}
+
+router.get("/status", async (c) => {
+  await loadState();
+  return c.json({
+    connected: initialized && Boolean(child && !child.killed),
+    connecting: Boolean(connecting),
+    threadId: savedThreadId,
+    threadName: savedThreadName,
+    activeTurnId,
+    error: lastError,
+    codexCommand: process.env.CODEX_BIN ?? "codex",
+  });
+});
+
+router.post("/connect", async (c) => {
+  try {
+    await connect();
+    return c.json({ connected: true, threadId: savedThreadId, threadName: savedThreadName });
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : String(error) }, 503);
+  }
+});
+
+router.post("/threads", async (c) => {
+  try {
+    return c.json(await createThread());
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : String(error) }, 503);
+  }
+});
+
+router.post("/threads/resume", async (c) => {
+  try {
+    await connect();
+    if (!savedThreadId) return c.json({ error: "没有可恢复的会话" }, 404);
+    const result = await rpc("thread/resume", { threadId: savedThreadId, excludeTurns: true });
+    return c.json({ threadId: result.thread.id, name: result.thread.name ?? savedThreadName });
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : String(error) }, 503);
+  }
+});
+
+router.post("/messages", async (c) => {
+  try {
+    const body = await c.req.json<{ text?: string }>();
+    const text = body.text?.trim();
+    if (!text) return c.json({ error: "消息不能为空" }, 400);
+    if (text.length > 20_000) return c.json({ error: "消息不能超过 20000 个字符" }, 400);
+    const thread = await ensureThread();
+    const result = await rpc("turn/start", {
+      threadId: thread.threadId,
+      input: [{ type: "text", text }],
+    });
+    activeTurnId = result.turn?.id ?? activeTurnId;
+    emit("message/accepted", { threadId: thread.threadId, turnId: activeTurnId });
+    return c.json({ accepted: true, threadId: thread.threadId, turnId: activeTurnId });
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : String(error) }, 503);
+  }
+});
+
+router.post("/interrupt", async (c) => {
+  try {
+    if (!savedThreadId || !activeTurnId) return c.json({ error: "当前没有正在运行的任务" }, 409);
+    await rpc("turn/interrupt", { threadId: savedThreadId, turnId: activeTurnId });
+    return c.json({ interrupted: true });
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : String(error) }, 503);
+  }
+});
+
+router.post("/approvals/:requestId", async (c) => {
+  const key = /^\d+$/.test(c.req.param("requestId")) ? Number(c.req.param("requestId")) : c.req.param("requestId");
+  const approval = approvals.get(key);
+  if (!approval) return c.json({ error: "审批请求已失效" }, 404);
+  try {
+    const body = await c.req.json<{ decision?: string }>();
+    const allowed = ["accept", "acceptForSession", "decline", "cancel"];
+    if (!body.decision || !allowed.includes(body.decision)) return c.json({ error: "无效的审批决定" }, 400);
+    send({ id: key, result: { decision: body.decision } });
+    approvals.delete(key);
+    emit("approval/resolved", { requestId: key, decision: body.decision });
+    return c.json({ resolved: true });
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : String(error) }, 503);
+  }
+});
+
+router.get("/events", (c) => {
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      const encoder = new TextEncoder();
+      const write = (event: AgentEvent) => {
+        try {
+          controller.enqueue(encoder.encode(`event: agent\ndata: ${JSON.stringify(event)}\n\n`));
+        } catch {
+          subscribers.delete(write);
+        }
+      };
+      subscribers.add(write);
+      write({ type: "stream/ready", data: {}, at: new Date().toISOString() });
+      c.req.raw.signal.addEventListener("abort", () => {
+        subscribers.delete(write);
+        try { controller.close(); } catch { /* already closed */ }
+      }, { once: true });
+    },
+    cancel() { /* subscriber is removed by request abort */ },
+  });
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    },
+  });
+});
+
+export default router;
