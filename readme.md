@@ -16,6 +16,30 @@ npm run dev
 - Web 工作台：http://127.0.0.1:5173
 - 本地服务健康检查：http://127.0.0.1:4310/api/health
 
-开发命令会同时启动 Vite 前端和 Hono 本地服务。当前 DEV-01 提供应用骨架和服务健康检查；本地工作区文件访问在 DEV-02 实现，Codex App Server 对话在 DEV-03 实现。
+开发命令会同时启动 Vite 前端和 Hono 本地服务。
+
+## 本地工作区
+
+默认工作区位于仓库根目录的 `.pds-workspace/`，与 PDS 源码分离。首次启动时自动创建基础目录：
+
+```text
+.pds-workspace/
+├── projects/
+└── design-systems/
+    └── mdss/
+```
+
+也可以通过环境变量 `PDS_WORKSPACE` 指定其他绝对或相对路径。项目按目录组织，需求放在项目的 `requirements/<requirement-id>/` 下；需求文档和原型由工作区中的 Markdown、HTML 文件提供。
+
+工作台左侧文件树读取磁盘实际目录。选择 Markdown 文件会安全渲染文档，选择 HTML 文件会在不授予 `allow-same-origin` 权限的 sandbox iframe 中预览。外部修改文件后，使用文件树刷新或内容刷新按钮重新读取。
+
+Node 服务提供的工作区接口：
+
+- `GET /api/workspace`：初始化并返回工作区路径。
+- `GET /api/workspace/tree`：读取 Project 文件树和独立的 MDSS 目录。
+- `GET /api/workspace/file?path=<relative-path>`：读取文本文件。
+- `GET /api/workspace/preview/<relative-path>`：为隔离的 HTML 预览提供页面和相对资源。
+
+文件访问限制在工作区根目录内，拒绝路径穿越和符号链接；Markdown 原始 HTML 不会被执行。DEV-03 再接入 Codex App Server 对话。
 
 产品定义和实施约定见 [PRODUCT.md](./PRODUCT.md) 与 [DEVELOPMENT.md](./DEVELOPMENT.md)。
