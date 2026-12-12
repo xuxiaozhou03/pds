@@ -15,6 +15,25 @@ type RpcMessage = {
 type PendingRequest = { resolve: (value: any) => void; reject: (error: Error) => void };
 type AgentEvent = { type: string; data: unknown; at: string };
 
+type RuntimeInfo = {
+  model: { id: string | null; name: string | null };
+  provider: {
+    id: string | null;
+    name: string;
+    kind: "official" | "gateway" | "custom" | "local" | "cloud" | "unknown";
+    host: string | null;
+  };
+  authentication: {
+    type: string | null;
+    label: string;
+    planType: string | null;
+    requiresOpenaiAuth: boolean | null;
+  };
+  checkedAt: string;
+  warnings: string[];
+};
+
+
 const router = new Hono();
 const dataDir = path.resolve(process.env.PDS_DATA_DIR ?? path.join(os.homedir(), ".pds"));
 const stateFile = path.join(dataDir, "agent-state.json");
@@ -31,6 +50,7 @@ let lastError: string | null = null;
 let outputBuffer = "";
 let savedThreadId: string | null = null;
 let savedThreadName = "新对话";
+let runtimeInfo: RuntimeInfo | null = null;
 
 function emit(type: string, data: unknown) {
   const event = { type, data, at: new Date().toISOString() };
@@ -131,6 +151,119 @@ function stopProcess(reason: string) {
   emit("connection/closed", { error: reason });
 }
 
+
+function record(value: unknown): Record<string, any> {
+  return value && typeof value === "object" ? value as Record<string, any> : {};
+}
+
+function safeHost(value: unknown): string | null {
+  if (typeof value !== "string" || !value.trim()) return null;
+  try {
+    return new URL(value).host || null;
+  } catch {
+    return null;
+  }
+}
+
+function authLabel(type: string | null, requiresOpenaiAuth: boolean | null): string {
+  if (type === "chatgpt") return "ChatGPT 账号认证";
+  if (type === "apiKey" || type === "apikey") return "API Key 认证";
+  if (type === "amazonBedrock") return "Amazon Bedrock / AWS 认证";
+  if (type === "chatgptAuthTokens") return "外部 ChatGPT Token";
+  if (type === "agentIdentity") return "Agent 身份认证";
+  if (type === "personalAccessToken") return "Personal Access Token";
+  if (type === "bedrockApiKey") return "Bedrock API Key";
+  if (requiresOpenaiAuth === false) return "当前 Provider 不要求 OpenAI 账号认证";
+  if (requiresOpenaiAuth === true) return "需要 OpenAI 账号认证";
+  return "认证方式未知";
+}
+
+async function refreshRuntimeInfo(): Promise<RuntimeInfo> {
+  const [accountResult, configResult, modelsResult] = await Promise.allSettled([
+    rpc("account/read", { refreshToken: false }),
+    rpc("config/read", { includeLayers: false }),
+    rpc("model/list", { limit: 100, includeHidden: false }),
+  ]);
+
+  const warnings: string[] = [];
+  const accountResponse = accountResult.status === "fulfilled" ? record(accountResult.value) : {};
+  const configResponse = configResult.status === "fulfilled" ? record(configResult.value) : {};
+  const modelResponse = modelsResult.status === "fulfilled" ? record(modelsResult.value) : {};
+  if (accountResult.status === "rejected") warnings.push("无法读取 Codex 认证状态");
+  if (configResult.status === "rejected") warnings.push("无法读取 Codex Provider 配置");
+  if (modelsResult.status === "rejected") warnings.push("无法读取当前模型列表");
+
+  const account = record(accountResponse.account);
+  const config = record(configResponse.config ?? configResponse);
+  const providerId = typeof config.model_provider === "string" ? config.model_provider : null;
+  const providerConfigs = record(config.model_providers);
+  const providerConfig = providerId ? record(providerConfigs[providerId]) : {};
+  const configuredBaseUrl = typeof providerConfig.base_url === "string"
+    ? providerConfig.base_url
+    : typeof config.openai_base_url === "string" ? config.openai_base_url : null;
+  const host = safeHost(configuredBaseUrl);
+  const requiresOpenaiAuth = typeof accountResponse.requiresOpenaiAuth === "boolean"
+    ? accountResponse.requiresOpenaiAuth
+    : null;
+  const accountType = typeof account.type === "string" ? account.type : null;
+  const providerNameFromConfig = typeof providerConfig.name === "string" ? providerConfig.name : null;
+  const modelEntries = Array.isArray(modelResponse.data) ? modelResponse.data : [];
+  const defaultModel = modelEntries.find((entry: unknown) => record(entry).isDefault === true) ?? modelEntries[0];
+  const modelId = typeof config.model === "string"
+    ? config.model
+    : typeof record(defaultModel).model === "string" ? record(defaultModel).model
+      : typeof record(defaultModel).id === "string" ? record(defaultModel).id : null;
+  const modelName = typeof record(defaultModel).displayName === "string" && modelId === record(defaultModel).model
+    ? record(defaultModel).displayName
+    : modelId;
+
+  let providerKind: RuntimeInfo["provider"]["kind"] = "unknown";
+  let providerName = providerNameFromConfig ?? providerId ?? "未识别的默认 Provider";
+  if (providerId === "ollama" || providerId === "lmstudio") {
+    providerKind = "local";
+    providerName = providerNameFromConfig ?? (providerId === "ollama" ? "Ollama" : "LM Studio");
+  } else if (providerId === "amazon-bedrock" || providerId === "amazon-bedrock-runtime" || providerId === "gcp") {
+    providerKind = "cloud";
+    providerName = providerNameFromConfig ?? (providerId === "gcp" ? "Google Vertex AI" : "Amazon Bedrock");
+  } else if (providerId && providerId !== "openai") {
+    providerKind = "custom";
+  } else if (host) {
+    const isOpenAiHost = host === "api.openai.com" || host.endsWith(".openai.com");
+    providerKind = isOpenAiHost ? "official" : "gateway";
+    providerName = providerNameFromConfig ?? (isOpenAiHost ? "OpenAI 官方服务" : "自定义模型网关");
+  } else if (requiresOpenaiAuth === true || accountType === "chatgpt" || accountType === "apiKey") {
+    providerKind = "official";
+    providerName = "OpenAI 官方服务";
+  } else if (accountType === "amazonBedrock") {
+    providerKind = "cloud";
+    providerName = "Amazon Bedrock";
+  } else if (requiresOpenaiAuth === false) {
+    providerKind = "unknown";
+    providerName = "非 OpenAI Provider（具体来源未识别）";
+  }
+
+  const info: RuntimeInfo = {
+    model: { id: modelId, name: modelName },
+    provider: {
+      id: providerId,
+      name: providerName,
+      kind: providerKind,
+      host,
+    },
+    authentication: {
+      type: accountType,
+      label: authLabel(accountType, requiresOpenaiAuth),
+      planType: typeof account.planType === "string" ? account.planType : null,
+      requiresOpenaiAuth,
+    },
+    checkedAt: new Date().toISOString(),
+    warnings,
+  };
+  runtimeInfo = info;
+  emit("runtime/info", info);
+  return info;
+}
+
 async function connect() {
   if (initialized && child && !child.killed) return;
   if (connecting) return connecting;
@@ -168,6 +301,7 @@ async function connect() {
       });
       send({ method: "initialized", params: {} });
       initialized = true;
+      await refreshRuntimeInfo();
       if (savedThreadId) {
         try {
           await rpc("thread/resume", { threadId: savedThreadId, excludeTurns: true });
@@ -219,13 +353,25 @@ router.get("/status", async (c) => {
     activeTurnId,
     error: lastError,
     codexCommand: process.env.CODEX_BIN ?? "codex",
+    runtimeInfo,
   });
 });
 
 router.post("/connect", async (c) => {
   try {
     await connect();
-    return c.json({ connected: true, threadId: savedThreadId, threadName: savedThreadName });
+    const info = await refreshRuntimeInfo();
+    return c.json({ connected: true, threadId: savedThreadId, threadName: savedThreadName, runtimeInfo: info });
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : String(error) }, 503);
+  }
+});
+
+
+router.get("/info", async (c) => {
+  try {
+    await connect();
+    return c.json({ runtimeInfo: await refreshRuntimeInfo() });
   } catch (error) {
     return c.json({ error: error instanceof Error ? error.message : String(error) }, 503);
   }
