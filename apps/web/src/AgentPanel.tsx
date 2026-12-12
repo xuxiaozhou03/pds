@@ -82,6 +82,7 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
       setWorkflow(null);
       return;
     }
+    setWorkflow(null);
     let active = true;
     fetch("/api/requirements/workflow?" + new URLSearchParams({ path: requirementPath }))
       .then((response) => response.json())
