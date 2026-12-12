@@ -312,11 +312,11 @@ DEV-03 实施约定：
 
 需求：
 - 每轮消息将当前选择的 Project、Requirement、本地资料和 MDSS Markdown 规范注入 Agent 上下文；上下文来自本地文件，不复制为第二份数据。
-- 空工作区允许用户直接描述项目，由 Agent 创建 Project / Requirement 目录和基础文件，不要求先手动建项目。
+- Project 由用户通过 PDS 工作台手动创建；选中 Project 后，Agent 负责探索新 Requirement，用户确认后由 PDS 服务端创建 Requirement 目录和基础文件。
 - Agent 创建 Project 必须同时创建 project.md 与 requirements/；创建 Requirement 必须严格位于当前 Project 的 requirements/ 下。
 - 禁止在工作区根目录创建 requirements/，禁止创建脱离 Project 的 Requirement；无法唯一确定所属 Project 时先询问，不得猜测。
 - 已有根目录 requirements/ 的旧数据由服务端初始化逻辑迁移；仅有一个 Project 时自动迁移，多 Project 时保留为未归属数据并在文件树显示。
-- Agent 可独立创建或修改 `requirement.md`、`PRD.md`、`prototype/index.html` 等产物。
+- 用户确认需求后，PDS 创建初始 `requirement.md`；Agent 在工作流允许的阶段内创建或修改 `PRD.md`、`prototype/index.html` 等设计产物。
 - Markdown 与 HTML 原型由 PDS 自身读取、渲染和预览；Agent 只维护文件，不启动本地服务、不运行预览/构建/测试命令、不安装依赖或搭建临时展示环境。
 - Agent 完成 Turn 后，PDS 重新读取文件树和当前预览；本阶段先使用 Turn 完成事件触发刷新，不引入独立文件监听服务。
 - Agent 继续使用 Codex App Server、现有 Thread 和审批机制；PDS 不实现 Agent Runtime。
@@ -325,11 +325,11 @@ DEV-03 实施约定：
 - 前端从当前选中文件路径推导 Project（`projects/<project-id>`）和 Requirement（`projects/<project-id>/requirements/<requirement-id>`），每轮发送给服务端。
 - 服务端只接受符合工作区目录约定的相对路径，Project 路径为 `projects/<project-id>`，Requirement 路径为 `projects/<project-id>/requirements/<requirement-id>`；拒绝工作区根目录 `requirements/`、隐藏路径、路径穿越和符号链接。读取 `project.md`、`requirement.md`、`PRD.md` 和当前原型文件。
 - MDSS 从 `design-systems/mdss` 中挑选有限数量的 Markdown 规则文件注入上下文，并限制单文件大小与数量；目录为空时明确告知 Agent 不要臆造设计规范。
-- 没有选中 Project / Requirement 时，Agent 根据用户消息判断是否创建；已有上下文时优先在当前目录内修改。
+- 没有选中 Project 时，Agent 先要求用户选择或手动创建 Project；选中 Project 但未选中 Requirement 时，Agent 只进行需求探索，由 PDS 确认接口创建 Requirement；选中已有 Requirement 时，按工作流权限在当前目录内修改。
 - Codex 的工作目录与沙箱仍限制在 PDS 工作区，所有文件操作继续遵循 Codex 审批策略。
 
 验收：
-- 空工作区中，用户描述项目后，Agent 能创建符合目录约定的 Project、Requirement 和真实文件。
+- 用户通过工作台手动创建 Project；选中 Project 后，Agent 探索新需求，用户确认后由 PDS 创建符合目录约定的 Requirement 和真实文件。
 - 新建 Project 一定包含 project.md 与 requirements/；新建 Requirement 一定位于该 Project 的 requirements/ 下，不产生根目录 requirements/。
 - 单 Project 旧工作区根目录 requirements/ 会安全迁移且文件内容不丢失；多 Project 时不会擅自分配，旧需求仍可见。
 - 选择已有 Requirement 后，Agent 能读取其上下文并修改指定 PRD 或原型。
