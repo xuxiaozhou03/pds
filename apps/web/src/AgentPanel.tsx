@@ -144,7 +144,24 @@ export default function AgentPanel({ projectPath, requirementPath, onFilesChange
       setSending(Boolean(result.activeTurnId));
       setStatus(result.activeTurnId ? "运行中" : result.threadId ? "已恢复" : "未开始");
       setRuntimeInfo(result.runtimeInfo || null);
-      if (result.connected) { await loadHistory(); await loadSessions(); }
+      if (result.connected) {
+        const currentKey = contextKeyRef.current;
+        const savedKey = (result.projectPath ?? "") + "|" + (result.requirementPath ?? "");
+        if (currentKey !== savedKey) {
+          setMessages([]);
+          if (result.activeTurnId) pendingContextSwitchRef.current = true;
+          else {
+            const [currentProject, currentRequirement] = currentKey.split("|");
+            const response = await fetch("/api/agent/threads", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ projectPath: currentProject || null, requirementPath: currentRequirement || null }) });
+            const created = await response.json();
+            if (!response.ok) throw new Error(created.error || "创建隔离会话失败");
+            setThreadId(created.threadId); setThreadName(created.name || "新对话"); setStatus("就绪");
+          }
+        } else {
+          await loadHistory();
+        }
+        await loadSessions();
+      }
     }).catch(() => undefined);
     const events = new EventSource("/api/agent/events");
     events.addEventListener("agent", (event) => {
