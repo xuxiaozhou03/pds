@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import ReactMarkdown from "react-markdown";
 import AgentPanel from "./AgentPanel";
 
@@ -179,7 +179,7 @@ export default function App() {
     if (node.kind === "file") setSelectedPath(node.path);
   }
 
-  async function createProject(event: React.FormEvent<HTMLFormElement>) {
+  async function createProject(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!projectName.trim() || creatingProject) return;
     setCreatingProject(true);
@@ -248,7 +248,6 @@ export default function App() {
           <div className="panel-heading">
             <strong>工作区文件</strong>
             <div className="panel-heading-actions"><button className="new-project-button" onClick={() => { setProjectCreateError(""); setNewProjectOpen(true); }}>＋ 新建项目</button><button className="icon-button refresh-button" onClick={refreshWorkspace} disabled={refreshing} title="刷新文件树和当前文件">↻</button></div>
-            </div>
           </div>
           {newProjectOpen && (
             <div className="project-modal-backdrop" role="presentation">
